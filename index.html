@@ -2,8 +2,16 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Middle C – piano practice</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#f7f2e8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Middle C">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--cream:#f7f2e8;--paper:#fffdf8;--ink:#1f1b2d;--lav:#cfc2f2;--mint:#bfe0c9;--butter:#f7d85c;--coral:#f0a999;--sky:#bfd9f2;--pink:#f5b8cf;--purple:#6b4fd0;--red:#e2411f;--green:#2f7d5b;--gold:#e8a21a;--sand:#e9dfcb}
@@ -1635,6 +1643,8 @@ tickPill();
  setInstrument(INST);$('#inst').addEventListener('click',()=>chooser(false));
  go(store.get('path',[]).length>=LESSONS.length?'today':'start');
  if(fresh)chooser(true);}
+
+try{if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&location.hostname!=='localhost')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}catch(e){}
 </script>
 </body>
 </html>
