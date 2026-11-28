@@ -84,7 +84,7 @@ nav button .i{height:28px;display:flex;align-items:center}
 .pk button{position:absolute;top:0;border:0;padding:0;margin:0;font:600 11px Fredoka,sans-serif;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .pk .w{height:100%;background:#fff;border-right:1.5px solid var(--ink);color:#7c7390;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;transition:background .08s;font-size:13px}
 .pk .b{height:62%;background:var(--ink);transform:translateX(-50%);z-index:2;border-radius:0 0 7px 7px;transition:background .08s}
-.pk .w.hit{background:#fbd0e0}.pk .b.hit{background:#7a5a8a}
+.pk .w.hit,.pk .w.down{background:#fbd0e0}.pk .b.hit,.pk .b.down{background:#7a5a8a}
 .pk .w.found{background:#bfe0c9}
 .pk .w.scale{background:#fbe7a0}.pk .b.scale{background:var(--gold)}
 .pk .w.next{background:#f9e48a;box-shadow:inset 0 -12px 0 var(--purple)}.pk .b.next{background:var(--purple)}
@@ -218,6 +218,23 @@ function tone(m,when=0,dur=1.5,vel=.45,dest){
     const o=c.createOscillator(),og=c.createGain();o.type=ty;o.frequency.value=fr;og.gain.value=gn;o.connect(og);og.connect(g);o.start(t);o.stop(t+d+.05);
   });
 }
+/* sustained note: keeps sounding while the key is held, fades when released */
+function voice(m,vel=.45){
+  const c=ac();if(!c)return{stop(){}};
+  const t=c.currentTime,f=freq(m),t0=performance.now();
+  const g=c.createGain();g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vel,t+.008);
+  g.gain.exponentialRampToValueAtTime(vel*.55,t+.5);g.gain.exponentialRampToValueAtTime(vel*.22,t+8);
+  g.connect(master);
+  const os=[[f,'triangle',1],[f*2,'sine',.28],[f*3,'sine',.08]].map(([fr,ty,gn])=>{
+    const o=c.createOscillator(),og=c.createGain();o.type=ty;o.frequency.value=fr;og.gain.value=gn;o.connect(og);og.connect(g);o.start(t);o.stop(t+20);return o});
+  let done=false;
+  const end=()=>{if(done)return;done=true;const n=c.currentTime;
+    try{if(g.gain.cancelAndHoldAtTime)g.gain.cancelAndHoldAtTime(n);else{const v=g.gain.value;g.gain.cancelScheduledValues(n);g.gain.setValueAtTime(Math.max(v,.0001),n)}}catch(e){}
+    g.gain.exponentialRampToValueAtTime(.0001,n+.22);
+    os.forEach(o=>{try{o.stop(n+.26)}catch(e){}})};
+  return{stop(){const el=performance.now()-t0;if(el<140)setTimeout(end,140-el);else end()}};
+}
+function Hold(){const v={};return{on(m){if(v[m])return;v[m]=voice(m)},off(m){if(v[m]){v[m].stop();delete v[m]}},all(){for(const m in v){v[m].stop();delete v[m]}}}}
 function click(when,accent,dest,vel=.35){
   const c=ac();if(!c)return;const t=c.currentTime+when;
   const o=c.createOscillator(),g=c.createGain();o.frequency.value=accent?1700:1150;
@@ -238,13 +255,23 @@ function Piano(el,lo,hi,o={}){
     k.style.left=(wi/whites*100)+'%';
     if(b)k.style.width=(62/whites)+'%';else{k.style.width=(100/whites)+'%';wi++}
     k.append(h('span'));
-    k.addEventListener('pointerdown',e=>{e.preventDefault();o.onKey&&o.onKey(m)});
-    pk.append(k);keys[m]=k;
+    k._m=m;pk.append(k);keys[m]=k;
   }
   el.append(pk);
+  if(o.glide)pk.style.touchAction='none';
+  const held=new Map();
+  const keyAt=(x,y)=>{const e=document.elementFromPoint(x,y),b=e&&e.closest&&e.closest('button');return b&&pk.contains(b)&&b._m!=null?b._m:null};
+  const down=(id,m)=>{held.set(id,m);keys[m].classList.add('down');o.onKey&&o.onKey(m)};
+  const up=id=>{if(!held.has(id))return;const m=held.get(id);held.delete(id);if(![...held.values()].includes(m))keys[m].classList.remove('down');o.onUp&&o.onUp(m)};
+  pk.addEventListener('pointerdown',e=>{const m=keyAt(e.clientX,e.clientY);if(m==null)return;e.preventDefault();down(e.pointerId,m)});
+  if(o.glide)pk.addEventListener('pointermove',e=>{if(!held.has(e.pointerId))return;const m=keyAt(e.clientX,e.clientY);if(m!=null&&m!==held.get(e.pointerId)){up(e.pointerId);down(e.pointerId,m)}});
+  const rel=e=>up(e.pointerId);
+  addEventListener('pointerup',rel);addEventListener('pointercancel',rel);
+  pk.addEventListener('lostpointercapture',rel);
   const api={keys,lo,hi,
     labels(mode){for(const m in keys){const n=+m,l=keys[m].firstChild,oct=Math.floor(n/12)-1;
       l.textContent=(mode==='all'&&!isBlack(n))?(n%12===0?'C'+oct:NAMES[n%12]):(mode==='c'&&n%12===0)?'C'+oct:''}},
+    releaseAll(){[...held.keys()].forEach(up)},
     mark(m,cls,on=true){if(keys[m])keys[m].classList.toggle(cls,on)},
     clear(cls){for(const m in keys)keys[m].classList.remove(cls)},
     flash(m,cls='hit',ms=220){const k=keys[m];if(!k)return;k.classList.add(cls);setTimeout(()=>k.classList.remove(cls),ms)}};
@@ -268,12 +295,12 @@ setInterval(()=>{tickPill();if(todayTick)todayTick()},1000);
 let todayTick=null;
 
 /* ---------- router ---------- */
-let cleanup=null,keyHandler=null,current='today';
+let cleanup=null,keyHandler=null,keyUp=null,current='today';
 const TABS=[['real','Real','🎹',RealTab],['start','Start','🌱',StartTab],['more','More','⋯',MoreTab],['today','Today','🏠',Today],['play','Play','🎹',PlayTab],['read','Read','🎼',ReadTab],['sight','Sight','👀',SightTab],['ear','Ear','👂',EarTab],['memory','Memory','🧠',MemoryTab],['rhythm','Rhythm','🥁',RhythmTab],['tunes','Tunes','🎵',TunesTab]];
 function go(id){
-  if(cleanup){try{cleanup()}catch(e){}}cleanup=null;keyHandler=null;todayTick=null;current=id;
+  if(cleanup){try{cleanup()}catch(e){}}cleanup=null;keyHandler=null;keyUp=null;todayTick=null;current=id;
   const main=$('#main');main.innerHTML='';if(MOREIDS.includes(id))main.append(h('button',{class:'btn sm',style:'margin-top:8px',onclick:()=>go('more')},'← More'));
-  main.dataset.tab=id;const t=TABS.find(t=>t[0]===id);const r=t[3](main)||{};cleanup=r.cleanup||null;keyHandler=r.keys||null;
+  main.dataset.tab=id;const t=TABS.find(t=>t[0]===id);const r=t[3](main)||{};cleanup=r.cleanup||null;keyHandler=r.keys||null;keyUp=r.up||null;
   const hp={play:'play',read:'think',sight:'reading',ear:'listen',memory:'think',rhythm:'conduct',tunes:'play',real:'listen'}[id],c0=main.querySelector('.card');if(hp&&c0){const host=mascot(hp,92);host.classList.add('host');main.append(host);const place=()=>{host.style.top=(c0.offsetTop-64)+'px'};place();setTimeout(place,150);setTimeout(place,700)}
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.id===(MOREIDS.includes(id)?'more':id)));
   window.scrollTo(0,0);
@@ -286,6 +313,7 @@ addEventListener('keydown',e=>{
   const t=e.target;if(t&&/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))return;
   if(keyHandler&&keyHandler(e))e.preventDefault();
 });
+addEventListener('keyup',e=>{if(keyUp)keyUp(e)});
 
 /* ================= TODAY ================= */
 function Today(root){
@@ -346,8 +374,9 @@ function Today(root){
 
 /* ================= PLAY ================= */
 function PlayTab(root){
-  const pEl=h('div'),info=h('div',{class:'fb'},'Tap a key, or use your computer keyboard (A S D F G H J = white keys, W E T Y U = black keys).');
-  const piano=Piano(pEl,36,83,{kw:42,height:190,onKey:m=>{tone(m);piano.flash(m);}});
+  const pEl=h('div'),info=h('div',{class:'fb'},'Tap a key and hold it to keep the note going. Slide your finger across the keys for a glissando. On a computer keyboard use A S D F G H J (white keys) and W E T Y U (black keys).');
+  const hold=Hold();
+  const piano=Piano(pEl,36,83,{kw:42,height:190,glide:true,onKey:m=>{ac();hold.on(m)},onUp:m=>hold.off(m)});
   piano.labels('c');
   const labSel=h('select',{onchange:e=>piano.labels(e.target.value)},h('option',{value:'c'},'Label: C only'),h('option',{value:'all'},'Label: all notes'),h('option',{value:'none'},'Label: none'));
   const shift=d=>pEl.scrollBy({left:d*pEl.scrollWidth/3,behavior:'smooth'});
@@ -367,7 +396,7 @@ function PlayTab(root){
   root.append(h('div',{class:'card'},h('h3',{},'Scales & chords'),h('p',{class:'muted'},'Pick a starting note and a type. The keys light up gold. Notes are shown with sharps.'),
     h('div',{class:'row'},rootSel,typeSel,h('button',{class:'btn sm primary',onclick:playIt},'▶ Play it')),out));
   show();
-  return{keys:e=>{const m=kmap(e);if(m!=null&&piano.keys[m]){tone(m);piano.flash(m);return true}},cleanup(){}};
+  return{keys:e=>{const m=kmap(e);if(m!=null&&piano.keys[m]){ac();hold.on(m);piano.mark(m,'down');return true}},up:e=>{const m=kmap(e);if(m!=null&&piano.keys[m]){hold.off(m);piano.mark(m,'down',false)}},cleanup(){hold.all();piano.releaseAll()}};
 }
 
 /* ================= READ ================= */
@@ -770,8 +799,10 @@ function TunesTab(root){
   const all=()=>BUILT.concat(myTunes());
   let tune=BUILT[0],idx=0,mistakes=0,hint=true,namesOn=true,tms=[],wide=false,entering=false,piano=null;
   const pEl=h('div'),chips=h('div',{class:'chips'}),fb=h('div',{class:'fb'});
+  const hold=Hold();
   const buildPiano=()=>{
-    piano=wide?Piano(pEl,48,84,{kw:30,height:170,onKey:m=>press(m)}):Piano(pEl,55,72,{height:170,onKey:m=>press(m)});
+    const po={onKey:m=>press(m),onUp:m=>hold.off(m)};
+    piano=wide?Piano(pEl,48,84,Object.assign({kw:30,height:170},po)):Piano(pEl,55,72,Object.assign({height:170},po));
     piano.labels(namesOn?'all':'none');
     if(wide)setTimeout(()=>{const lo=entering?60:Math.min(...tune.n);pEl.scrollLeft=Math.max(0,(whiteIdx(lo)-whiteIdx(48))*30-30)},30);
   };
@@ -781,7 +812,7 @@ function TunesTab(root){
     piano.clear('next');if(!entering&&hint&&idx<tune.n.length)piano.mark(tune.n[idx],'next');
   };
   const press=m=>{
-    ac();tone(m);
+    ac();hold.on(m);
     if(entering){piano.flash(m);ta.value=(ta.value.trim()+' '+noteName(m)).trim()+' ';return}
     if(idx>=tune.n.length){piano.flash(m);return}
     if(m===tune.n[idx]){piano.flash(m);idx++;fb.style.color='';fb.textContent='';
@@ -823,7 +854,7 @@ function TunesTab(root){
     h('div',{class:'row',style:'margin:8px 0'},h('label',{},chk,' Tap keys to add notes'),h('button',{class:'btn sm',onclick:preview},'▶ Hear it'),h('button',{class:'btn sm',onclick:()=>{ta.value='';err.textContent=''}},'Clear'),h('button',{class:'btn sm primary',onclick:save},'Save tune')),
     err,h('h3',{style:'margin-top:10px'},'My tunes'),mine));
   fillSel();renderMine();restart();
-  return{keys:e=>{const m=kmap(e);if(m!=null&&piano&&piano.keys[m]){press(m);return true}},cleanup(){tms.forEach(clearTimeout)}};
+  return{keys:e=>{const m=kmap(e);if(m!=null&&piano&&piano.keys[m]){press(m);return true}},up:e=>{const m=kmap(e);if(m!=null)hold.off(m)},cleanup(){tms.forEach(clearTimeout);hold.all()}};
 }
 
 /* ================= START HERE (beginner path) ================= */
