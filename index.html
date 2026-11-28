@@ -1963,10 +1963,14 @@ function StartTab(root){
     wrap.append(next<0?say('trophy','<b>You’ve finished Start here!</b><br>Repeat any lesson, play more tunes, or explore More.'):say(d.length?'happy':'wave',d.length?'<b>Welcome back!</b><br>Ready for the next lesson?':'<b>Hi, I’m Biscuit!</b><br>'+INSTR[INST].intro+'',112));
     wrap.append(next>=0?h('button',{class:'btn primary',style:'width:100%;padding:14px;font-size:17px',onclick:()=>open(next)},(d.length?'Continue: ':'Begin: ')+LESSONS[next].t):h('div',{class:'row'},h('button',{class:'btn primary',onclick:()=>go('tunes')},'Play more tunes'),h('button',{class:'btn',onclick:()=>go('more')},'More to explore')));
     const g=h('div',{class:'bento'});
-    const l1n=LESSONS.filter(l=>!l.lv).length,l1done=LESSONS.every((l,i)=>l.lv||d.includes(i));
-    LESSONS.forEach((l,i)=>{if(i===0&&LESSONS.some(x=>x.lv))g.append(h('h3',{class:'span2',style:'margin:2px 2px 0'},'Level 1: the basics'));
-      if(l.lv&&i===l1n)g.append(h('h3',{class:'span2',style:'margin:10px 2px 0'},'Level 2: ',h('span',{class:'muted',style:'font-weight:500'},l1done?'ready when you are':'best after Level 1')));
-      g.append(h('div',{class:'card tile '+TILEC[i%6]},d.includes(i)?h('span',{class:'badge done'},iimg('check','chk')):h('span',{class:'badge'},l.lv&&!l1done?iimg('lock','chk'):String(i+1)),ico(l.ic),h('h3',{},l.t),h('div',{class:'muted',style:'margin-bottom:10px'},l.d+' · about '+l.min+' min'),h('button',{class:'btn sm',onclick:()=>open(i)},d.includes(i)?'Redo':'Open')))});
+    const lv=l=>l.lv||1,maxLv=Math.max(...LESSONS.map(lv));
+    const levelDone=n=>LESSONS.every((l,i)=>lv(l)!==n||d.includes(i));
+    let shown=1;while(shown<maxLv&&levelDone(shown))shown++;
+    let lastLv=0;
+    LESSONS.forEach((l,i)=>{if(lv(l)>shown)return;
+      if(lv(l)!==lastLv&&shown>1){lastLv=lv(l);g.append(h('h3',{class:'span2',style:'margin:'+(lastLv>1?'10px':'2px')+' 2px 0'},'Level '+lastLv+(lastLv===1?': the basics':'')))}
+      lastLv=lv(l);
+      g.append(h('div',{class:'card tile '+TILEC[i%6]},d.includes(i)?h('span',{class:'badge done'},iimg('check','chk')):h('span',{class:'badge'},String(i+1)),ico(l.ic),h('h3',{},l.t),h('div',{class:'muted',style:'margin-bottom:10px'},l.d+' · about '+l.min+' min'),h('button',{class:'btn sm',onclick:()=>open(i)},d.includes(i)?'Redo':'Open')))});
     wrap.append(g);window.scrollTo(0,0);
   }
   function open(i){
