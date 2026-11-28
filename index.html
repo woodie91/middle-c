@@ -150,7 +150,7 @@ const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){cons
 const rand=a=>a[Math.floor(Math.random()*a.length)];
 const mem={};
 let INST='keys';try{INST=JSON.parse(localStorage.getItem('midc.inst'))||'keys'}catch(e){}
-const PERINST=['path','bests','myTunes'],ik=k=>(PERINST.includes(k)&&INST!=='keys')?k+'.'+INST:k;
+const PERINST=['path','bests','myTunes','daily'],ik=k=>(PERINST.includes(k)&&INST!=='keys')?k+'.'+INST:k;
 const store={get(k,d){k=ik(k);try{const v=localStorage.getItem('midc.'+k);if(v!=null)return JSON.parse(v)}catch(e){}return k in mem?mem[k]:d},set(k,v){k=ik(k);mem[k]=v;try{localStorage.setItem('midc.'+k,JSON.stringify(v))}catch(e){}}};
 const NAMES=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
 const isBlack=m=>[1,3,6,8,10].includes(((m%12)+12)%12);
@@ -374,13 +374,16 @@ function Today(root){
       h('div',{class:'row',style:'margin-top:12px'},h('label',{},'Daily goal (min) '),goalIn)));
 
   const pd=store.get('path',[]),nx=LESSONS.findIndex((_,i)=>!pd.includes(i));
+  {const dd=dailyDef(),dn=!!dailyDone()[today],ds=dailyStreak();
+    grid.append(h('div',{class:'card butter span2'},h('h3',{},iimg('star'),' Daily challenge'),h('p',{},h('b',{},dd.title+': '),dd.desc),
+      h('div',{class:'row'},h('button',{class:'btn primary',onclick:()=>go('daily')},dn?'Replay':'Start'),dn?h('span',{class:'muted',style:'font-weight:700'},'Done today ✓'):h('span',{})),
+      ds?h('p',{class:'muted'},'Challenge streak: '+ds+' day'+(ds===1?'':'s')):h('span')))}
   if(nx>=0){
-    grid.append(h('div',{class:'card coral span2'},h('h3',{},'Today’s practice'),h('p',{},'Next up: lesson '+(nx+1)+', '+LESSONS[nx].t+'.'),h('div',{class:'row'},h('button',{class:'btn primary',onclick:()=>go('start')},'Go to Start here'),h('button',{class:'btn',onclick:()=>go('tunes')},'Play a tune')),h('p',{class:'muted'},'The other exercises are under More when you’re ready.')));
-  }else{
-    const P=INSTR[INST].menu||[['Warm up your eyes','Read 10 notes','read','sky','staff'],['Read some music','One line of sight reading','sight','lav','eye'],['Train your ears','One round of Name the Note','ear','coral','ear'],['Learn something','Work on a tune','tunes','pink','tune'],['Find the beat','A pattern of rhythm','rhythm','mint','drum'],['Stretch your memory','Beat your best','memory','butter','brain']];
-    grid.append(h('h3',{class:'span2',style:'margin:6px 2px 0'},'Today’s practice menu'));
-    P.forEach(p=>grid.append(h('div',{class:'card tile '+p[3]},ico(p[4]),h('h3',{},p[0]),h('div',{class:'muted',style:'margin-bottom:8px'},p[1]),h('button',{class:'btn sm',onclick:()=>go(p[2])},'Go'))));
+    grid.append(h('div',{class:'card coral span2'},h('h3',{},'Next lesson'),h('p',{},(LESSONS[nx].lv?'Level 2, lesson ':'Lesson ')+(nx+1)+': '+LESSONS[nx].t+'.'),h('div',{class:'row'},h('button',{class:'btn primary',onclick:()=>go('start')},'Go to Start here'),h('button',{class:'btn',onclick:()=>go('tunes')},'Play a tune'))))
   }
+  const sg=suggestions();
+  if(sg.length){grid.append(h('h3',{class:'span2',style:'margin:6px 2px 0'},'Suggested for you'));
+    sg.forEach((x,k)=>grid.append(h('div',{class:'card tile '+['sky','lav'][k%2]+(sg.length===1?' span2':'')},h('h3',{},x.t),h('div',{class:'muted'},x.d),h('div',{class:'muted',style:'font-weight:700;margin:6px 0 10px'},x.why),h('button',{class:'btn sm',onclick:()=>go(x.id)},'Go'))))}
 
   const note=h('input',{type:'text',placeholder:'What did you practise? (optional)',style:'flex:1;min-width:160px'});
   const m=h('input',{type:'number',min:'1',max:'240',value:'10',style:'width:70px'});
@@ -1535,28 +1538,381 @@ const READING_LESSONS=[
 
 /* ================= INSTRUMENTS: registry, chooser, switcher ================= */
 const MENU_STD=(a)=>a;
+/* ================= LEVEL 2 LESSONS, DAILY CHALLENGE, SUGGESTIONS ================= */
+const FLATN=['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
+const mulberry=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const hashStr=s=>{let x=2166136261;for(let i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619)}return x>>>0};
+const dayNum=()=>{const d=new Date();return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5)};
+const chordTones=(arr,gap=0)=>arr.forEach((m,i)=>tone(m,i*gap,1.6,.35));
+const seqChips=(names)=>{const el=h('div',{class:'chips'});return{el,draw(i){el.innerHTML='';names.forEach((n,k)=>el.append(h('span',{class:'chip'+(k<i?' done':k===i?' cur':'')},n)))}}};
+
+/* generic: pick the named note on a piano */
+function pianoFind(box,complete,o){
+  const R=o.rng||Math.random,pool=o.pool,total=o.total||8;
+  const pEl=h('div'),prompt=h('div',{class:'big',style:'font-size:38px'}),fb=h('div',{class:'fb'}),cnt=h('div',{class:'muted'});
+  let n=0,q=null,mist=0,last=-1,fin=false;
+  const pn=Piano(pEl,o.lo||60,o.hi||72,{height:170,onKey:press});
+  const nm=m=>o.flats&&R()<.5?FLATN[m%12]:NAMES[m%12];
+  const ask=()=>{let m;do{m=pool[Math.floor(R()*pool.length)]}while(m===last&&pool.length>1);last=q=m;prompt.textContent='Find '+nm(m);cnt.textContent='Question '+(n+1)+' of '+total};
+  function press(m){ac();tone(m);if(q==null)return;
+    if(m===q){pn.flash(m,'found',400);n++;fb.style.color='var(--green)';fb.textContent='Yes! '+NAMES[m%12]+(NAMES[m%12].length>1?' is also '+FLATN[m%12]:'')+'.';
+      if(n>=total){q=null;prompt.textContent='🎉';cnt.textContent='';fb.textContent='All '+total+' found'+(mist?' ('+mist+' slip'+(mist>1?'s':'')+')':', no slips')+'.';if(!fin){fin=true;complete(mist)}}else setTimeout(ask,650)}
+    else{mist++;pn.flash(m,'bad',300);fb.style.color='var(--red)';fb.textContent=isBlack(m)?'That one is '+NAMES[m%12]+' / '+FLATN[m%12]+'. A sharp is the black key to the right of a note, a flat is the black key to its left.':'That’s a white key ('+NAMES[m%12]+'). Look for the black keys.'}}
+  const lab=h('input',{type:'checkbox',onchange:e=>pn.labels(e.target.checked?'all':'none')});
+  if(o.intro)o.intro.forEach(x=>box.append(x));
+  box.append(h('div',{class:'row'},h('label',{},lab,' Show note names on keys')),h('h3',{style:'margin-top:14px'},o.head||'Your turn: find each note'),prompt,cnt,pEl,fb);
+  ask();return{keys:kb(pn,press)};
+}
+/* generic: find a named note anywhere on the fretboard (frets 0 to 5) */
+function fretFind(box,complete,o){
+  const R=o.rng||Math.random,pool=o.pool,total=o.total||8;
+  const pEl=h('div'),prompt=h('div',{class:'big',style:'font-size:38px'}),fb=h('div',{class:'fb'}),cnt=h('div',{class:'muted'});
+  let n=0,q=null,mist=0,last=-1,fin=false;
+  const fr=Fretboard(pEl,{frets:5,kw:52,rh:40,onKey:(m,p)=>{ac();tone(m,0,1.8);if(q==null)return;
+    if(m%12===q){fr.flashPos(p.s,p.f,'found',500);n++;fb.style.color='var(--green)';fb.textContent='Yes! That’s '+NAMES[q]+' on the '+GNAME[p.s]+' string. You may find more of them.';
+      if(n>=total){q=null;prompt.textContent='🎉';cnt.textContent='';fb.textContent='All '+total+' found'+(mist?' ('+mist+' slip'+(mist>1?'s':'')+')':', no slips')+'.';if(!fin){fin=true;complete(mist)}}else setTimeout(ask,800)}
+    else{mist++;fr.flashPos(p.s,p.f,'bad',350);fb.style.color='var(--red)';fb.textContent='That’s '+noteName(m).replace(/\d/,'')+'. Try another spot.'}}});
+  const ask=()=>{let m;do{m=pool[Math.floor(R()*pool.length)]}while(m===last&&pool.length>1);last=q=m;prompt.textContent='Find '+NAMES[m];cnt.textContent='Question '+(n+1)+' of '+total};
+  const lab=h('input',{type:'checkbox',onchange:e=>fr.labels(e.target.checked?'all':'none')});
+  if(o.intro)o.intro.forEach(x=>box.append(x));
+  box.append(h('div',{class:'row'},h('label',{},lab,' Show note names')),h('h3',{style:'margin-top:14px'},o.head||'Your turn: find the note'),prompt,cnt,pEl,fb);
+  ask();return{};
+}
+/* generic: follow a sequence on piano or guitar */
+function seqPlay(box,complete,o){
+  const seq=o.seq,names=o.names||seq.map(m=>noteName(m).replace(/\d/,''));
+  const pEl=h('div'),fbk=h('div',{class:'fb'}),ch=seqChips(names);let tr,mist=0,fin=false;
+  const guitar=o.input==='guitar';
+  const press=m=>{ac();tone(m,0,guitar?1.6:1);tr.press(m)};
+  let pn;
+  if(guitar){pn=Fretboard(pEl,{frets:5,kw:52,rh:40,onKey:press});if(o.fingers!==false)[[5,0,'○'],[5,1,'1'],[5,3,'3'],[4,0,'○'],[4,1,'1'],[4,3,'3']].forEach(([s,f,t])=>pn.setText(s,f,t))}
+  else{pn=Piano(pEl,o.lo||60,o.hi||72,{height:170,onKey:press});if(o.labels)pn.labels('all')}
+  tr=seqTrainer(pn,seq,{step:()=>{fbk.textContent='';ch.draw(tr.i)},wrong:()=>{mist++;fbk.style.color='var(--red)';fbk.textContent='Not that one. Follow the glow.'},done:()=>{ch.draw(seq.length);fbk.style.color='var(--green)';fbk.textContent=mist?'You played it! Only '+mist+' wrong note'+(mist>1?'s':'')+'. 🎉':'Not a single slip! 🎉';if(!fin){fin=true;complete(mist)}}});
+  ch.draw(0);
+  if(o.intro)o.intro.forEach(x=>box.append(x));
+  box.append(h('div',{class:'row',style:'margin-bottom:6px'},h('button',{class:'btn sm',onclick:()=>{ac();seq.forEach((m,i)=>{tone(m,i*.45,guitar?1.4:.9);setTimeout(()=>pn.flash(m,'hit',300),i*450)})}},'▶ Hear it first')),
+    ch.el,pEl,h('h3',{style:'margin-top:12px'},o.head||'Your turn: play it'),o.after||h('span'),fbk);
+  return{keys:kb(pn,press)};
+}
+/* generic: sing a sequence (mic) */
+function singSeq(box,complete,o){
+  const seq=o.seq;
+  const mic=MicBar({idle:'Tap start, then sing each note.',ok:'Listening. Sing the note shown.'}),S=SingMatcher(mic.L,{hold:o.hold||380,tol:45}),pm=PitchMeter(45);
+  const ch=seqChips(seq.map(solName)),big=h('div',{class:'big'},'♪'),msg=h('div',{class:'fb'});let i=0,fin=false;
+  const render=()=>{ch.draw(i);if(i<seq.length){S.target=seq[i];big.textContent=solName(seq[i])+' ('+noteName(seq[i]).replace(/\d/,'')+')'}else{S.target=null;big.textContent='🎉'}};
+  const adv=()=>{i++;msg.style.color='var(--green)';msg.textContent='Yes!';render();if(i>=seq.length){msg.textContent=o.win||'You did it! 🎉';if(!fin){fin=true;complete(0)}}};
+  S.onMatch=()=>{if(i<seq.length)adv()};
+  S.onFrame=f=>{if(S.target==null)return;if(f.cents==null){pm.set(null,big.textContent,'Sing the note…');return}const ok=Math.abs(f.cents)<=S.tol;pm.set(f.cents,big.textContent,ok?'Hold it…':f.cents<0?'Flat. Aim higher.':'Sharp. Aim lower.',ok)};
+  render();
+  if(o.intro)o.intro.forEach(x=>box.append(x));
+  box.append(h('div',{class:'row',style:'margin-bottom:6px'},h('button',{class:'btn sm',onclick:()=>{ac();S.ignoreUntil=performance.now()+seq.length*(o.gap||.5)*1000+900;seq.forEach((m,k)=>sung(m,k*(o.gap||.5),(o.gap||.5)-.03,.42))}},'▶ Hear it first'),h('button',{class:'btn sm',onclick:()=>{i=0;msg.textContent='';S.armed=true;render()}},'↺ Restart')),
+    ch.el,big,pm.el,msg,mic.el,
+    h('div',{class:'row',style:'margin-top:12px'},h('button',{class:'btn sm',onclick:()=>{if(!fin){fin=true;msg.style.color='var(--green)';msg.textContent='Marked as done. Try it with the microphone later.';complete(0)}}},'No microphone? Mark this as done')));
+  return{cleanup(){mic.stop()}};
+}
+/* generic: multiple-choice quiz. o.make(n) -> {html,answer,options,hint,good,play,sound} */
+function choiceQuiz(box,complete,o){
+  const view=h('div',{style:'text-align:center'}),fb=h('div',{class:'fb'}),cnt=h('div',{class:'muted',style:'text-align:center'}),optsEl=h('div',{class:'opts'});
+  const total=o.total||8;let q=null,n=0,fin=false,ans=false,mist=0,tm=0;
+  const ask=()=>{q=o.make(n);ans=false;view.innerHTML=q.html||'';cnt.textContent='Question '+(n+1)+' of '+total;fb.textContent='';fb.style.color='';
+    optsEl.innerHTML='';optsEl.style.gridTemplateColumns='repeat('+q.options.length+',1fr)';
+    q.options.forEach(t=>optsEl.append(h('button',{class:'btn',onclick:e=>pick(t,e.currentTarget)},t)));
+    if(q.play)tm=setTimeout(q.play,250)};
+  const pick=(t,b)=>{if(!q||ans)return;ac();
+    if(t===q.answer){ans=true;b.classList.add('ok');if(q.sound)q.sound();n++;fb.style.color='var(--green)';fb.textContent=q.good||'Yes!';
+      if(n>=total){q=null;view.innerHTML='<div class="big">🎉</div>';cnt.textContent='';optsEl.innerHTML='';fb.textContent=(o.win||'Well done!')+(mist?' ('+mist+' slip'+(mist>1?'s':'')+')':' No slips!');if(!fin){fin=true;complete(mist)}}else setTimeout(ask,1000)}
+    else{mist++;b.classList.add('no');fb.style.color='var(--red)';fb.textContent=q.hint||'Not quite. Try again.'}};
+  if(o.intro)o.intro.forEach(x=>box.append(x));
+  box.append(h('h3',{style:'margin-top:14px'},o.head||'Your turn'),view,cnt,optsEl,h('div',{class:'row',style:'margin-top:8px'},o.replay?h('button',{class:'btn sm',onclick:()=>q&&q.play&&q.play()},'↻ Hear again'):h('span')),fb);
+  ask();return{cleanup(){clearTimeout(tm)}};
+}
+const stepMidi=s=>12*(Math.floor(s/7)+1)+SEM[LL[s%7]];
+function bassStaff(steps,names){
+  const base=18,y=s=>124-(s-base)*8,n=steps.length;
+  let s=`<svg viewBox="0 0 320 ${names?182:152}" style="width:100%;max-width:420px;display:block;margin:auto">`;
+  for(let i=0;i<5;i++)s+=`<line x1="10" x2="310" y1="${60+i*16}" y2="${60+i*16}" stroke="#22201c" stroke-width="2"/>`;
+  s+=`<text x="34" y="${y(24)+14}" font-family="Fredoka,serif" font-style="italic" font-weight="800" font-size="40" fill="#e2411f" text-anchor="middle">F</text><circle cx="58" cy="${y(25)}" r="3.5" fill="#e2411f"/><circle cx="58" cy="${y(23)}" r="3.5" fill="#e2411f"/>`;
+  steps.forEach((st,i)=>{
+    const x=n===1?200:100+i*(200/(n-1));
+    s+=`<ellipse cx="${x}" cy="${y(st)}" rx="12" ry="8.5" fill="#fffaf1" stroke="#22201c" stroke-width="4" transform="rotate(-18 ${x} ${y(st)})"/>`;
+    if(names)s+=`<text x="${x}" y="172" text-anchor="middle" font-family="Fredoka,serif" font-weight="800" font-size="22" fill="#e2411f">${names[i]}</text>`;
+  });
+  return s+'</svg>';
+}
+const accStaff=(step,acc)=>{const y=124-(step-30)*8,t=`<text x="166" y="${y+(acc==='♯'?10:12)}" font-family="Fredoka,serif" font-weight="800" font-size="${acc==='♯'?38:42}" fill="#22201c" text-anchor="middle">${acc}</text>`;return miniStaff([step]).replace('</svg>',t+'</svg>')};
+
+/* ---------- KEYBOARD, level 2 ---------- */
+function K7(box,complete){
+  return pianoFind(box,complete,{pool:[61,63,66,68,70],flats:true,total:8,
+    intro:[para('Between some white keys there is a black key. These notes have two names, depending on how you look at them.'),
+      para('A <b>sharp</b> (♯) means <b>one step higher</b>: the very next key to the right. A <b>flat</b> (♭) means <b>one step lower</b>: the very next key to the left.'),
+      para('So the black key between C and D is <b>C♯</b> (the sharp of C) and also <b>D♭</b> (the flat of D). Same key, two names. Tap a few black keys and read the names.'),
+      h('div',{class:'row'},h('button',{class:'btn sm',onclick:()=>{ac();[60,61,62,63,64].forEach((m,i)=>{tone(m,i*.45,.9)})}},'▶ Hear C, C♯, D, D♯, E'))],
+    head:'Your turn: find the sharp or flat'});
+}
+function K8(box,complete){
+  const pEl=h('div'),fb=h('div',{class:'fb'}),head=h('h3',{style:'margin-top:12px'});let stage=0,tr,fin=false,mist=0;
+  const S=[{n:'C major',seq:[60,62,64,65,67,69,71,72],ok:'C major, all white keys. Now for a trickier one: G major.'},{n:'G major',seq:[67,69,71,72,74,76,78,79],ok:'You played the G major scale, black key included! 🎉'}];
+  const pn=Piano(pEl,60,79,{kw:28,height:170,onKey:m=>{ac();tone(m);tr.press(m)}});
+  const start=()=>{pn.clear('next');head.textContent='Your turn: play the '+S[stage].n+' scale, going up';fb.textContent='';tr=seqTrainer(pn,S[stage].seq,{step:i=>{fb.style.color='';fb.textContent='Note '+i+' of 8'},wrong:()=>{mist++;fb.style.color='var(--red)';fb.textContent='Not that one. Follow the glow.'},done:()=>{fb.style.color='var(--green)';fb.textContent=S[stage].ok;if(stage===0){stage=1;setTimeout(start,1500)}else if(!fin){fin=true;complete(mist)}}})};
+  box.append(para('Distance between notes is measured in <b>steps</b>. A <b>half step</b> is to the very next key (black or white). A <b>whole step</b> is two half steps: skip one key.'),
+    para('A <b>major scale</b> is a pattern of steps: <b>whole, whole, half, whole, whole, whole, half</b>. Start on C and you land on white keys only. Start somewhere else and the same pattern needs a black key to keep the same happy sound.'),
+    h('div',{class:'row'},h('button',{class:'btn sm',onclick:()=>{ac();S[0].seq.forEach((m,i)=>{tone(m,i*.4,.8);setTimeout(()=>pn.flash(m,'hit',300),i*400)})}},'▶ Hear C major'),h('button',{class:'btn sm',onclick:()=>{ac();S[1].seq.forEach((m,i)=>{tone(m,i*.4,.8);setTimeout(()=>pn.flash(m,'hit',300),i*400)})}},'▶ Hear G major')),
+    pEl,head,fb);
+  start();return{keys:kb(pn,m=>{ac();tone(m);tr.press(m)})};
+}
+function K9(box,complete){
+  const CH=[['C',[60,64,67]],['F',[65,69,72]],['G',[67,71,74]],['C',[60,64,67]]];
+  const pEl=h('div'),fb=h('div',{class:'fb'}),big=h('div',{class:'big'});let i=0,got=new Set(),fin=false,mist=0;
+  const pn=Piano(pEl,60,76,{kw:32,height:170,onKey:press});
+  const show=()=>{pn.clear('next');pn.clear('found');got=new Set();if(i>=CH.length){big.textContent='🎉';return}big.textContent=CH[i][0]+' major';CH[i][1].forEach(m=>pn.mark(m,'next'))};
+  function press(m){ac();tone(m);if(i>=CH.length)return;const need=CH[i][1];
+    if(need.includes(m)){got.add(m);pn.mark(m,'next',false);pn.mark(m,'found');fb.style.color='var(--green)';fb.textContent=got.size+' of 3 notes';
+      if(got.size===3){need.forEach(x=>tone(x,.05,1.6,.35));i++;fb.textContent='Lovely chord! ✓';if(i>=CH.length){big.textContent='🎉';fb.textContent='Four chords played. You’re making harmony!';if(!fin){fin=true;complete(mist)}}else setTimeout(show,1200)}}
+    else{mist++;pn.flash(m,'bad',300);fb.style.color='var(--red)';fb.textContent='Not in this chord. Press the three glowing keys.'}}
+  box.append(para('A <b>chord</b> is three or more notes sounded together. The most common kind, a <b>major chord</b>, takes a note, then the note <b>two white keys up</b>, and the note two more white keys above that. Skip a key, skip a key.'),
+    para('<b>C major</b> is C E G. <b>F major</b> is F A C. <b>G major</b> is G B D. Those three chords can play thousands of songs.'),
+    h('div',{class:'row'},h('button',{class:'btn sm',onclick:()=>{ac();CH.slice(0,3).forEach(([n,ns],k)=>setTimeout(()=>{ns.forEach(m=>{tone(m,0,1.3,.35);pn.flash(m,'hit',900)})},k*1400))}},'▶ Hear C, F and G')),
+    pEl,h('h3',{style:'margin-top:12px'},'Your turn: press all three glowing keys'),para('Play the notes one after the other, in any order. On a real keyboard, press them together!'),big,fb);
+  show();return{keys:kb(pn,press)};
+}
+function K10(box,complete){
+  const names='E E F G G F E D C C D E E D D E E F G G F E D C C D E D C C'.split(' '),seq=names.map(n=>parseNote(n+'4'));
+  return seqPlay(box,complete,{seq,names,labels:true,
+    intro:[para('Time for a real piece: <b>Ode to Joy</b> by Beethoven, written about two hundred years ago. It’s two phrases, and it only uses the five notes under your right hand: <b>C D E F G</b>.'),
+      para('Keep your hand in the same spot, thumb on C, and let your fingers do the stepping.')],
+    head:'Your turn: play both phrases',after:para('Follow the glowing key. A slow, steady tune is perfect.')});
+}
+const KEYS_L2=[
+  {lv:2,t:'Sharps and flats',d:'The black keys and their two names',min:4,run:K7,ic:'keyboard',say:['think','Black keys have two names. It’s like a nickname!']},
+  {lv:2,t:'Steps and scales',d:'Whole steps, half steps and the major scale',min:5,run:K8,ic:'abc',say:['teach','A scale is just a pattern. Once you know it, you can start anywhere.']},
+  {lv:2,t:'Your first chords',d:'C, F and G major, three notes at once',min:5,run:K9,ic:'hand',say:['happy','Three notes together make a chord. That’s the sound of a song.']},
+  {lv:2,t:'Ode to Joy',d:'A famous melody by Beethoven',min:6,run:K10,ic:'tune',say:['play','A real piece of music, played by you. Take it slowly.']}
+];
+
+/* ---------- GUITAR, level 2 ---------- */
+function G7(box,complete){
+  return fretFind(box,complete,{pool:[0,2,4,5,7,9,11],total:8,
+    intro:[para('On a guitar, <b>every fret is one half step</b>: one fret up is the next note, black key and white key alike. If you imagine a piano, a guitar has no “missing” keys, you simply count frets.'),
+      para('The natural notes are <b>A B C D E F G</b>. Between most of them is a whole step (two frets), but <b>E to F</b> and <b>B to C</b> are only <b>one fret apart</b>.'),
+      para('The same note appears in several places on the guitar. That’s a feature: it means you can often play a note nearby instead of stretching. Switch on the note names to explore.')],
+    head:'Your turn: find the note anywhere on the neck'});
+}
+function G8(box,complete){
+  const seq=[48,50,52,53,55,57,59,60],names='C D E F G A B C'.split(' ');
+  return seqPlay(box,complete,{input:'guitar',seq,names,fingers:false,
+    intro:[para('Remember the major scale pattern from the keyboard: <b>whole, whole, half, whole, whole, whole, half</b>. On guitar, whole step = <b>two frets</b>, half step = <b>one fret</b>.'),
+      para('Here is the C major scale across three strings: <b>A string</b> fret 3 (C), then the <b>D string</b> open, 2, 3 (D E F), then the <b>G string</b> open, 2 (G A), then the <b>B string</b> open and fret 1 (B C).')],
+    head:'Your turn: play the C major scale, C to C',after:para('Follow the glow: it shows the easiest place for each note.')});
+}
+function G9(box,complete){
+  const CH=['Em','Am','C'];
+  const pEl=h('div'),fbk=h('div',{class:'fb'}),big=h('div',{class:'big'});let i=0,got=new Set(),fin=false,mist=0;
+  const need=k=>CHORDS[CH[k]].f.map((f,s)=>f<0?null:[s,f]).filter(Boolean);
+  const fr=Fretboard(pEl,{frets:5,kw:52,rh:40,onKey:(m,p)=>{ac();tone(m,0,2);if(i>=CH.length)return;const c=CHORDS[CH[i]];
+    if(c.f[p.s]<0){fr.flashPos(p.s,p.f,'bad',350);fbk.style.color='var(--red)';fbk.textContent='That string is muted (✕) in '+CH[i]+'. Skip it.';return}
+    if(c.f[p.s]===p.f){const k=p.s+','+p.f;got.add(k);fr.markPos(p.s,p.f,'next',false);fr.markPos(p.s,p.f,'found');fbk.style.color='var(--green)';fbk.textContent=got.size+' of '+need(i).length+' notes';
+      if(got.size>=need(i).length){need(i).forEach(([s,f],k)=>tone(GT[s]+f,k*.06,2.2,.35));fbk.textContent=CH[i]+' ✓ Lovely!';i++;if(i>=CH.length){big.textContent='🎉';fbk.textContent='Three chords! Em, Am and C.';if(!fin){fin=true;complete(mist)}}else setTimeout(show,1300)}}
+    else{mist++;fr.flashPos(p.s,p.f,'bad',350);fbk.style.color='var(--red)';fbk.textContent='Not part of '+CH[i]+'. Follow the glowing circles.'}}});
+  const show=()=>{fr.clear('next');fr.clear('found');fr.clearText();got=new Set();if(i>=CH.length)return;const c=CHORDS[CH[i]];big.textContent=CH[i];
+    c.f.forEach((f,s)=>{if(f<0)fr.setText(s,0,'✕');else{fr.markPos(s,f,'next');fr.setText(s,f,f===0?'○':String(c.fi[s]))}})};
+  box.append(para('A <b>chord</b> is several strings sounding together. On guitar you press a shape with your left hand and strum all the strings with your right.'),
+    para('<b>Em</b> (E minor) is the easiest chord of all: two fingers on the A and D strings, fret 2. <b>Am</b> (A minor) and <b>C</b> use three fingers. The numbers on the circles tell you which finger to use, <b>○</b> means play the string open, and <b>✕</b> means don’t play that string.'),
+    h('div',{class:'row',style:'margin-bottom:8px'},h('button',{class:'btn sm',onclick:()=>{ac();if(i<CH.length)need(i).forEach(([s,f],k)=>tone(GT[s]+f,k*.08,2.2,.35))}},'▶ Strum this chord')),
+    big,pEl,h('h3',{style:'margin-top:12px'},'Your turn: tap each glowing circle'),para('Tap them one after another. On your real guitar, press them all and strum!'),fbk);
+  show();return{};
+}
+function G10(box,complete){
+  const names='E E E E E E E G C D E F F F F F E E E E D D E D G'.split(' '),seq=names.map(n=>parseNote(n+'4'));
+  return seqPlay(box,complete,{input:'guitar',seq,names,
+    intro:[para('A song everyone knows: the chorus of <b>Jingle Bells</b>. It sits on the top two strings, with the fingers you already know. Finger <b>1</b> on fret 1, finger <b>3</b> on fret 3, and ○ for open strings.')],
+    head:'Your turn: play the chorus',after:para('Follow the glowing circle. Tempo can wait. Accuracy first!')});
+}
+const GUITAR_L2=[
+  {lv:2,t:'Every note, every fret',d:'Frets are half steps. Find notes anywhere on the neck',min:5,run:G7,ic:'fret',say:['think','Each fret is one half step. Count the frets and you can find any note.']},
+  {lv:2,t:'The C major scale',d:'One octave across three strings',min:5,run:G8,ic:'gtr',say:['tune','Scales build your fingers and your ear. Slow and even is the goal.']},
+  {lv:2,t:'Your first chords',d:'Em, Am and C',min:6,run:G9,ic:'chord',say:['gtr','Chords are where the guitar really sings. Press firmly just behind the fret.']},
+  {lv:2,t:'Jingle Bells',d:'A chorus everyone knows',min:6,run:G10,ic:'pick',say:['rock','A proper tune! Even if it’s the wrong season.']}
+];
+
+/* ---------- VOICE, level 2 ---------- */
+function V7(box,complete){
+  return singSeq(box,complete,{seq:[60,62,64,65,67,69,71,72],gap:.55,win:'You sang a whole major scale! 🎉',
+    intro:[para('A <b>scale</b> is a ladder of notes. The major scale in do-re-mi names is the one from <i>The Sound of Music</i>: <b>do re mi fa sol la ti do</b>.'),
+      para('Listen first, then climb the ladder one rung at a time. Aim for each note, hold it for a moment, then step up. Any octave is fine.')]});
+}
+function V8(box,complete){
+  const T=[60,67,64,60],mic=MicBar({idle:'Tap start, then match each note.',ok:'Listening. Sing the note you hear.'}),S=SingMatcher(mic.L,{hold:700,tol:40}),pm=PitchMeter(40);
+  const big=h('div',{class:'big'},'♪'),msg=h('div',{class:'fb'});let i=0,fin=false;
+  const target=()=>{S.target=T[i];S.armed=true;big.textContent=noteName(T[i]).replace(/\d/,'')+' · '+solName(T[i]);S.ignoreUntil=performance.now()+1900;hearNote(T[i],1.6)};
+  S.onMatch=()=>{msg.style.color='var(--green)';msg.textContent='Matched '+noteName(T[i]).replace(/\d/,'')+'! ✓';i++;
+    if(i>=T.length){S.target=null;big.textContent='🎉';msg.textContent='Great jumps!';if(!fin){fin=true;complete(0)}}else setTimeout(target,900)};
+  S.onFrame=f=>{if(S.target==null)return;if(f.cents==null){pm.set(null,big.textContent,'Sing “ahh” on the note');return}const ok=Math.abs(f.cents)<=S.tol;pm.set(f.cents,big.textContent,ok?'Hold it…':f.cents<0?'Flat. Aim a little higher.':'Sharp. Aim a little lower.',ok)};
+  box.append(para('Stepping up a scale is one thing. <b>Jumping</b> from one note to a distant one is harder, because your ear has to remember the sound.'),
+    para('Try this trick: before you sing, <b>hear the note in your head</b>. Then open your mouth and place it. Today’s jumps are <b>do → sol → mi → do</b>.'),
+    h('div',{class:'row'},h('button',{class:'btn primary',onclick:()=>{i=0;msg.textContent='';target()}},'▶ Hear the first note'),h('button',{class:'btn sm',onclick:()=>{if(S.target!=null){S.ignoreUntil=performance.now()+1900;hearNote(S.target,1.6)}}},'↻ Hear it again')),
+    big,pm.el,msg,mic.el,
+    h('div',{class:'row',style:'margin-top:12px'},h('button',{class:'btn sm',onclick:()=>{if(!fin){fin=true;S.target=null;msg.style.color='var(--green)';msg.textContent='Marked as done.';complete(0)}}},'No microphone? Mark this as done')));
+  return{cleanup(){mic.stop()}};
+}
+function V9(box,complete){
+  const TG=64,mic=MicBar({idle:'Tap start, then sing a long “ahh”.',ok:'Listening. Sing a long steady E.'}),S=SingMatcher(mic.L,{hold:4000,tol:45}),pm=PitchMeter(45);
+  const bar=h('div',{style:'height:16px;border:2.5px solid var(--ink);border-radius:9px;background:#fff;overflow:hidden;margin:10px 0'},h('div',{style:'height:100%;width:0;background:var(--green)'})),msg=h('div',{class:'fb'});
+  let fin=false,t0=0,lastGood=0;S.target=TG;
+  S.onMatch=()=>{if(fin)return;fin=true;bar.firstChild.style.width='100%';msg.style.color='var(--green)';msg.textContent='Four steady seconds. That’s real breath control! 🎉';complete(0)};
+  S.onFrame=f=>{if(fin)return;const now=f.now;if(f.cents==null){pm.set(null,'E · mi','Sing “ahh”');if(now-lastGood>250){t0=0;bar.firstChild.style.width='0%'}return}
+    const ok=Math.abs(f.cents)<=S.tol;pm.set(f.cents,'E · mi',ok?'Steady…':f.cents<0?'Flat. Aim higher.':'Sharp. Aim lower.',ok);
+    if(ok){lastGood=now;if(!t0)t0=now;bar.firstChild.style.width=Math.min(100,(now-t0)/4000*100)+'%'}else if(now-lastGood>250){t0=0;bar.firstChild.style.width='0%'}};
+  box.append(para('A great singer can hold a note <b>steady</b>, not wobbling up and down, and keep it going on a single breath.'),
+    para('Take a low, slow breath (the belly-breathing from lesson 1), then sing a long “ahh” on <b>E</b> and keep it inside the green zone. Fill the bar for <b>four seconds</b>.'),
+    h('div',{class:'row'},h('button',{class:'btn primary',onclick:()=>{ac();S.ignoreUntil=performance.now()+1900;hearNote(TG,1.6)}},'▶ Hear the note (E)')),
+    pm.el,bar,msg,mic.el,
+    h('div',{class:'row',style:'margin-top:12px'},h('button',{class:'btn sm',onclick:()=>{if(!fin){fin=true;S.target=null;msg.style.color='var(--green)';msg.textContent='Marked as done.';complete(0)}}},'No microphone? Mark this as done')));
+  return{cleanup(){mic.stop()}};
+}
+function V10(box,complete){
+  return singSeq(box,complete,{seq:[60,60,67,67,69,69,67,65,65,64,64,62,62,60],gap:.5,win:'You sang the whole song! 🎉',
+    intro:[para('<b>Twinkle, Twinkle, Little Star</b> is a perfect singing song. It starts with a big jump: <b>do do sol sol</b>, from the bottom note to the fifth note up, then steps back down.'),
+      para('Do-re-mi names: <b>do do sol sol la la sol</b>, <b>fa fa mi mi re re do</b>. Listen first. Then sing each note as it lights up. Take a breath before the jump!')]});
+}
+const VOICE_L2=[
+  {lv:2,t:'Sing a scale',d:'Climb do-re-mi from bottom to top',min:5,run:V7,ic:'staffup',say:['sing','Up the ladder we go! One note at a time.']},
+  {lv:2,t:'Jump and land',d:'Sing do → sol → mi → do',min:5,run:V8,ic:'fork',say:['phones','Jumps are tricky. Hear the note in your head first.']},
+  {lv:2,t:'Hold it steady',d:'A long, steady note on one breath',min:4,run:V9,ic:'lungs',say:['breathe','Breath is the engine. Slow and low, then let it out gently.']},
+  {lv:2,t:'Twinkle, Twinkle',d:'A whole song, with a big jump',min:6,run:V10,ic:'sing',say:['sing','A full song, with just your voice. You’ve got this.']}
+];
+
+/* ---------- MUSIC READING, level 2 ---------- */
+function R7(box,complete){
+  const R=Math.random;let last=-1;
+  return choiceQuiz(box,complete,{total:8,win:'You can read up to high F!',
+    intro:[para('The five notes you know sit near the bottom. Keep climbing and the next notes land in the <b>middle of the staff</b>: <b>A</b> in the space above G, <b>B</b> on the middle line, <b>C</b> in the next space, <b>D</b> on the fourth line, and so on.'),
+      h('div',{html:miniStaff([33,34,35,36,37,38],['A','B','C','D','E','F'])}),
+      para('Same rule as always: each step up is the next letter, and the letters start again after G.'),
+      h('div',{class:'row'},h('button',{class:'btn sm',onclick:()=>{ac();[33,34,35,36,37,38].forEach((s,i)=>tone(stepMidi(s),i*.45,.9))}},'▶ Hear A to F'))],
+    head:'Your turn: name the note',
+    make:()=>{let s;do{s=28+Math.floor(R()*11)}while(s===last);last=s;const L=LL[s%7];return{html:miniStaff([s]),answer:L,options:LL.slice(),hint:'Not quite. Count up from E on the bottom line, saying the letters.',good:'Yes! '+L+'.',sound:()=>tone(stepMidi(s),0,1)}}});
+}
+function R8(box,complete){
+  const R=Math.random;let last=-1;
+  return choiceQuiz(box,complete,{total:8,win:'You can read the bass clef!',
+    intro:[para('Low notes would need lots of extra lines on the treble staff, so music for low voices and instruments (left hand of the piano, bass guitar, cello, tuba) uses a different clef: the <b>bass clef</b>. We draw it as a red <b>F</b>.'),
+      h('div',{html:bassStaff([18,20,22,24,26],['G','B','D','F','A'])}),
+      para('The five <b>lines</b>, bottom to top: <b>G B D F A</b> (“Good Boys Do Fine Always”). The four <b>spaces</b> are <b>A C E G</b> (“All Cows Eat Grass”).'),
+      h('div',{class:'row'},h('button',{class:'btn sm',onclick:()=>{ac();[18,19,20,21,22,23,24,25,26].forEach((s,i)=>tone(stepMidi(s),i*.4,.8))}},'▶ Hear them, low to high'))],
+    head:'Your turn: name the bass clef note',
+    make:()=>{let s;do{s=18+Math.floor(R()*9)}while(s===last);last=s;const L=LL[s%7];return{html:bassStaff([s]),answer:L,options:LL.slice(),hint:'Not quite. The bottom line is G. Count up from there.',good:'Yes! '+L+'.',sound:()=>tone(stepMidi(s),0,1)}}});
+}
+function R9(box,complete){
+  const R=Math.random;let last='';
+  return choiceQuiz(box,complete,{total:8,win:'You can spot sharps and flats!',
+    intro:[para('Not every note is a natural. A <b>sharp</b> sign (<b>♯</b>) before a note raises it by one half step. A <b>flat</b> sign (<b>♭</b>) lowers it by one half step.'),
+      para('The sign sits <b>just before the note</b>, on the same line or space. Some notes can be written two ways: F♯ and G♭ are the same sound.'),
+      h('div',{class:'row',style:'margin-bottom:6px'},h('button',{class:'btn sm',onclick:()=>{ac();[65,66,67].forEach((m,i)=>tone(m,i*.55,.9))}},'▶ Hear F, F♯, G'),h('button',{class:'btn sm',onclick:()=>{ac();[71,70,69].forEach((m,i)=>tone(m,i*.55,.9))}},'▶ Hear B, B♭, A'))],
+    head:'Your turn: what is this note called?',
+    make:()=>{let s,a;do{s=30+Math.floor(R()*6);a=R()<.5?'♯':'♭'}while((s+a)===last||(a==='♯'&&(s%7===2||s%7===6))||(a==='♭'&&(s%7===0||s%7===3)));last=s+a;
+      const L=LL[s%7],ans=L+a,other=L+(a==='♯'?'♭':'♯');return{html:accStaff(s,a),answer:ans,options:[L,L+'♯',L+'♭'],hint:'Look at the sign before the note: ♯ means one step up, ♭ means one step down.',good:'Yes! '+ans+'.',sound:()=>tone(stepMidi(s)+(a==='♯'?1:-1),0,1)}}});
+}
+function R10(box,complete){
+  const R=Math.random;let last=-1;const playBar=n=>{const c=ac();if(!c)return;for(let b=0;b<n*2;b++){click(.1+b*.5,b%n===0,null,.4)}};
+  return choiceQuiz(box,complete,{total:8,replay:true,win:'Your ears can count the bar!',
+    intro:[para('Music is grouped into <b>bars</b>, and every piece tells you how many beats are in a bar with a <b>time signature</b>: two numbers at the start.'),
+      para('The <b>top number</b> is beats per bar. <b>4/4</b> is “one-two-three-four”, a steady march. <b>3/4</b> is “one-two-three”, a waltz. The bottom number 4 means each beat is a quarter note.'),
+      h('div',{class:'row'},h('button',{class:'btn sm',onclick:()=>playBar(4)},'▶ Hear 4/4'),h('button',{class:'btn sm',onclick:()=>playBar(3)},'▶ Hear 3/4')),
+      para('Listen for the <b>louder first beat</b>. It tells you where each bar starts. Count how many clicks until the next loud one.')],
+    head:'Your turn: 3 beats or 4?',
+    make:()=>{const n=R()<.5?3:4;return{html:'<div class="big">♪ ♪ ♪</div>',answer:n+'/4',options:['3/4','4/4'],play:()=>playBar(n),hint:'Count the clicks between the loud ones. Try “hear again”.',good:'Yes! '+n+'/4.'}}});
+}
+const READING_L2=[
+  {lv:2,t:'Higher notes',d:'A to F in the middle of the staff',min:5,run:R7,ic:'clef',say:['sheet','The ladder keeps going up. Same rules, just higher!']},
+  {lv:2,t:'The bass clef',d:'The staff for low notes',min:5,run:R8,ic:'staff',say:['teach','Meet the bass clef. Same staff, different names.']},
+  {lv:2,t:'Sharps and flats',d:'Notes a half step higher or lower',min:5,run:R9,ic:'abc',say:['think','A tiny symbol that changes the note. Look carefully!']},
+  {lv:2,t:'Counting the bar',d:'Hear the difference between 3/4 and 4/4',min:4,run:R10,ic:'beat',say:['foot','Is it a march or a waltz? Listen for the big first beat.']}
+];
+
+/* ---------- DAILY CHALLENGE ---------- */
+function dailyDef(){
+  const I=INST,seedKey=dkey(new Date())+'|'+I,R=mulberry(hashStr(seedKey)),dn=dayNum();
+  const pent=[60,62,64,67,69],pick=(arr,n)=>{const o=[];let l=-1;while(o.length<n){const m=arr[Math.floor(R()*arr.length)];if(m!==l){o.push(m);l=m}}return o};
+  if(I==='keys'){
+    return dn%2?{title:'Note sprint',desc:'Find 10 notes on the keyboard, sharps and flats included.',run:(b,c)=>pianoFind(b,c,{rng:R,pool:[60,61,62,63,64,65,66,67,68,69,70,71,72],flats:true,total:10})}
+    :{title:'Today’s melody',desc:'A new 8-note melody, the same for everyone today.',run:(b,c)=>{const seq=pick(pent,8);return seqPlay(b,c,{seq,labels:true,head:'Play today’s melody'})}};
+  }
+  if(I==='guitar'){
+    return dn%2?{title:'Fret finder',desc:'Find 10 notes anywhere on the neck.',run:(b,c)=>fretFind(b,c,{rng:R,pool:[0,2,4,5,7,9,11],total:10})}
+    :{title:'Today’s riff',desc:'A new 8-note riff on the top two strings.',run:(b,c)=>{const seq=pick([59,60,62,64,65,67],8);return seqPlay(b,c,{input:'guitar',seq,head:'Play today’s riff'})}};
+  }
+  if(I==='voice'){
+    return dn%2?{title:'Solfège spotter',desc:'Name 10 notes on the staff in do-re-mi.',run:(b,c)=>choiceQuiz(b,c,{total:10,win:'Sharp reading!',make:()=>{const s=28+Math.floor(R()*8),m=stepMidi(s);return{html:miniStaff([s]),answer:solName(m),options:[60,62,64,65,67,69,71].map(solName),hint:'Count up from do on middle C: do re mi fa sol la ti.',good:'Yes! '+solName(m)+'.',sound:()=>hearNote(m,.8)}}})}
+    :{title:'Today’s song snippet',desc:'Sing a new 5-note melody.',run:(b,c)=>singSeq(b,c,{seq:pick(pent,5),gap:.55,win:'You sang today’s melody! 🎉'})};
+  }
+  const t=dn%3;
+  if(t===0)return{title:'Staff sprint',desc:'Name 10 notes on the treble staff.',run:(b,c)=>choiceQuiz(b,c,{total:10,win:'Fast reading!',make:()=>{const s=28+Math.floor(R()*11),L=LL[s%7];return{html:miniStaff([s]),answer:L,options:LL.slice(),hint:'Count up from E on the bottom line.',good:'Yes! '+L+'.',sound:()=>tone(stepMidi(s),0,1)}}})};
+  if(t===1)return{title:'Bass or treble?',desc:'Name notes in both clefs.',run:(b,c)=>choiceQuiz(b,c,{total:8,win:'Two clefs, no problem!',make:()=>{const bass=R()<.5,s=bass?18+Math.floor(R()*9):28+Math.floor(R()*9),L=LL[s%7];return{html:(bass?'<div class="muted">Bass clef</div>':'<div class="muted">Treble clef</div>')+(bass?bassStaff([s]):miniStaff([s])),answer:L,options:LL.slice(),hint:bass?'Bass clef: the bottom line is G.':'Treble clef: the bottom line is E.',good:'Yes! '+L+'.',sound:()=>tone(stepMidi(s),0,1)}}})};
+  return{title:'March or waltz?',desc:'Listen and count the beats in each bar.',run:(b,c)=>{const pb=n=>{const x=ac();if(!x)return;for(let k=0;k<n*2;k++)click(.1+k*.5,k%n===0,null,.4)};return choiceQuiz(b,c,{total:8,replay:true,win:'Perfect counting!',make:()=>{const n=R()<.5?3:4;return{html:'<div class="big">♪ ♪ ♪</div>',answer:n+'/4',options:['3/4','4/4'],play:()=>pb(n),hint:'Count the clicks between the loud ones.',good:'Yes! '+n+'/4.'}}})}};
+}
+const dailyDone=()=>store.get('daily',{});
+function dailyStreak(){const D=dailyDone();let d=new Date(),n=0;if(!D[dkey(d)])d.setDate(d.getDate()-1);while(D[dkey(d)]){n++;d.setDate(d.getDate()-1)}return n}
+function DailyTab(root){
+  const def=dailyDef(),today=dkey(new Date());let active=null;
+  const wrap=h('div');root.append(h('button',{class:'btn sm',style:'margin-top:8px',onclick:()=>go('today')},'← Today'),wrap);
+  const kill=()=>{if(active&&active.cleanup){try{active.cleanup()}catch(e){}}active=null};
+  function page(){
+    kill();wrap.innerHTML='';const done=!!dailyDone()[today];
+    wrap.append(say(done?'bow':'wave','<b>'+(done?'You did today’s challenge!':'Daily challenge')+'</b><br>'+(done?'Come back tomorrow for a new one. You can replay this one just for fun.':def.title+'. '+def.desc),104));
+    const sn=dailyStreak();
+    wrap.append(h('div',{class:'card butter'},h('h2',{},iimg('star'),' '+def.title),h('p',{class:'muted'},def.desc),h('p',{class:'muted'},'Challenge streak: ',h('b',{},sn+' day'+(sn===1?'':'s')))));
+    const body=h('div',{class:'card'}),fin=h('div');wrap.append(body,fin);
+    active=def.run(body,mist=>{const first=!dailyDone()[today];if(first){const D=dailyDone();D[today]={s:mist||0};store.set('daily',D)}
+      fin.innerHTML='';fin.append(h('div',{class:'card mint'},h('div',{class:'say',style:'margin:0'},mascot('bow',96,{cls:'bob'}),h('div',{style:'flex:1;padding-bottom:20px'},h('h3',{},first?'Challenge complete!':'Nice replay!'),h('p',{},first?'Streak: '+dailyStreak()+' day'+(dailyStreak()===1?'':'s')+'. See you tomorrow!':'Same one again, still brilliant.'),h('div',{class:'row'},h('button',{class:'btn primary',onclick:()=>go('today')},'Back to Today'))))));
+      if(first)cheer('Daily challenge done! ⭐','cheer');if(fin.scrollIntoView)fin.scrollIntoView({behavior:'smooth',block:'center'})})||{};
+  }
+  page();
+  return{keys:e=>active&&active.keys?active.keys(e):false,cleanup:kill};
+}
+
+/* ---------- SUGGESTED PRACTICE ---------- */
+function suggestions(){
+  const I=INSTR[INST],B=store.get('bests',{}),d=store.get('path',[]);
+  const avg=a=>{a=a.filter(x=>x!=null);return a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):null};
+  const cand=[
+    ['read','Note reading','Name notes on the staff',avg([B.read,B.tabread])],
+    ['sight',INST==='voice'?'Sight singing':'Sight reading','Read a short line of music',B.sight!=null?B.sight:null],
+    ['ear','Ear training','Name a note or interval by ear',avg(['ear_name','ear_hl','ear_int'].map(k=>B[k]!=null?B[k]*10:null))],
+    ['rhythm','Rhythm','Listen, then tap it back',B.rhythm!=null?B.rhythm:null],
+    ['memory','Melody memory','Remember a pattern, then play it back',B.mem!=null?Math.min(100,B.mem*12):null]
+  ].filter(c=>I.tabs[c[0]]&&(!I.more.find(m=>m[0]===c[0])||d.includes(I.more.find(m=>m[0]===c[0])[5])));
+  const fresh=cand.filter(c=>c[3]==null),weak=cand.filter(c=>c[3]!=null&&c[3]<85).sort((a,b)=>a[3]-b[3]);
+  const out=[];
+  fresh.slice(0,2).forEach(c=>out.push({id:c[0],t:c[1],d:c[2],why:'You haven’t tried this one yet.'}));
+  weak.forEach(c=>{if(out.length<2)out.push({id:c[0],t:c[1],d:c[2],why:'Your best is '+c[3]+'%. Let’s lift it.'})});
+  if(!out.length&&cand.length){const c=cand[dayNum()%cand.length];out.push({id:c[0],t:c[1],d:c[2],why:'Your scores here are strong. Keep it fresh!'})}
+  return out;
+}
+
 const INSTR={
-  keys:{name:'Keyboard',em:'🎹',color:'mint',blurb:'Piano or keyboard, from your very first note.',noun:'piano',timbre:'piano',lessons:KEYS_LESSONS,
+  keys:{name:'Keyboard',em:'🎹',color:'mint',blurb:'Piano or keyboard, from your very first note.',noun:'piano',timbre:'piano',lessons:KEYS_LESSONS.concat(KEYS_L2),
     intro:'Six short lessons, about 20 minutes in all, will take you from “never touched a piano” to your first tune.',
     nav:['start','today','play','tunes','memory','more'],
     tabs:{play:['Play','🎹',PlayTab],read:['Read','🎼',ReadTab],sight:['Sight','👀',SightTab],real:['Real','🎹',RealTab],ear:['Ear','👂',EarTab],memory:['Memory','🧠',MemoryTab],rhythm:['Rhythm','🥁',RhythmTab],tunes:['Tunes','🎵',TunesTab]},
     more:[['read','staff','sky','Note reading','Name notes on the staff with quick quizzes.',4],['sight','eye','lav','Sight reading','Play a short line of music straight from the page.',4],['ear','ear','coral','Ear training','Hear a note or interval and name it.',1],['rhythm','drum','mint','Rhythm','Listen to a pattern, then tap it back.',5],['real','headphones','lav','Real piano','Play on your own keyboard and Biscuit listens, then shows you what he heard and how to fix it.',3]]},
-  guitar:{name:'Guitar',em:'🎸',color:'butter',blurb:'Acoustic or electric. Strings, tuning, chords and tab.',noun:'guitar',timbre:'guitar',lessons:GUITAR_LESSONS,
+  guitar:{name:'Guitar',em:'🎸',color:'butter',blurb:'Acoustic or electric. Strings, tuning, chords and tab.',noun:'guitar',timbre:'guitar',lessons:GUITAR_LESSONS.concat(GUITAR_L2),
     intro:'Six short lessons will take you from “never held a guitar” to reading tab and playing your first tune.',
     nav:['start','today','play','tunes','memory','more'],icons:{play:'guitar'},
     tabs:{play:['Play','🎸',GuitarPlay],read:['Read','🎼',r=>{const x=ReadTab(r);r.append(TabQuiz());return x}],sight:['Sight','👀',r=>SightTab(r,{input:'guitar'})],real:['Real','🎸',r=>RealTab(r,{input:'guitar'})],ear:['Ear','👂',EarTab],memory:['Memory','🧠',MemoryTab],rhythm:['Rhythm','🥁',RhythmTab],tunes:['Tunes','🎵',r=>TunesTab(r,{input:'guitar'})]},
     more:[['read','staff','sky','Note and tab reading','Name notes on the staff, and read tab numbers.',2],['sight','eye','lav','Sight reading','Read a line of music, then find it on the fretboard.',4],['ear','ear','coral','Ear training','Hear a note or interval and name it.',1],['rhythm','drum','mint','Rhythm','Listen to a pattern, then tap it back like a strum.',5],['real','headphones','lav','Real guitar','Play your own guitar and Biscuit listens, then shows you what he heard and how to fix it.',3]]},
-  voice:{name:'Voice',em:'🎤',color:'pink',blurb:'Breathing, finding your notes, singing in tune.',noun:'voice',timbre:'voice',lessons:VOICE_LESSONS,
+  voice:{name:'Voice',em:'🎤',color:'pink',blurb:'Breathing, finding your notes, singing in tune.',noun:'voice',timbre:'voice',lessons:VOICE_LESSONS.concat(VOICE_L2),
     intro:'Six short lessons will take you from “I’ve never really sung” to matching notes and singing your first tune.',
     nav:['start','today','play','tunes','memory','more'],icons:{play:'mic',tunes:'notes'},
     tabs:{play:['Sing','🎤',VoicePlay],read:['Read','🎼',ReadTab],sight:['Sight','👀',r=>SightTab(r,{input:'voice'})],ear:['Ear','👂',EarTab],memory:['Memory','🧠',MemoryTab],rhythm:['Rhythm','🥁',RhythmTab],tunes:['Songs','🎵',VoiceTunes]},
     more:[['read','staff','sky','Note reading','Name notes on the staff with quick quizzes.',4],['sight','eye','lav','Sight singing','Read a short line of music and sing it back.',4],['ear','ear','coral','Ear training','Hear a note or interval and name it. Great for singers.',1],['rhythm','drum','mint','Rhythm','Listen to a pattern, then clap it back.',5]]},
-  reading:{name:'Music reading',em:'🎼',color:'sky',blurb:'Learn to read notes and rhythm, for any instrument.',noun:'keyboard',timbre:'piano',lessons:READING_LESSONS,
+  reading:{name:'Music reading',em:'🎼',color:'sky',blurb:'Learn to read notes and rhythm, for any instrument.',noun:'keyboard',timbre:'piano',lessons:READING_LESSONS.concat(READING_L2),
     intro:'Six short lessons will take you from “those dots look like a foreign language” to reading notes and rhythm.',
     nav:['start','today','read','sight','rhythm','more'],
     tabs:{play:['Keys','🎹',PlayTab],read:['Read','🎼',ReadTab],sight:['Sight','👀',SightTab],ear:['Ear','👂',EarTab],memory:['Memory','🧠',MemoryTab],rhythm:['Rhythm','🥁',RhythmTab],tunes:['Tunes','🎵',TunesTab]},
     more:[['ear','ear','coral','Ear training','Hear a note or interval and name it.',1],['memory','brain','pink','Melody memory','Watch, listen and play the pattern back.',1],['play','piano','mint','Keys','A keyboard to explore. Tap a note to hear it.',1],['tunes','tune','butter','Tunes','Play simple tunes note by note.',3]]}
 };
+Object.values(INSTR).forEach(I=>{I.tabs.daily=['Daily','⭐',DailyTab]});
 INSTR.keys.menu=null;INSTR.keys.img='piano';INSTR.guitar.img='guitar';INSTR.voice.img='mic';INSTR.reading.img='clef';INSTR.guitar.greet='gtr';INSTR.voice.greet='sing';INSTR.reading.greet='sheet';
 INSTR.guitar.host={play:'tune',tunes:'rock',real:'gtr',sight:'sheet',read:'sheet',rhythm:'foot'};INSTR.voice.host={play:'sing',tunes:'sing',sight:'sheet',read:'teach',ear:'phones',rhythm:'clap'};INSTR.reading.host={read:'teach',sight:'sheet',rhythm:'foot',ear:'phones'};
 INSTR.keys.chip='Keys';INSTR.guitar.chip='Guitar';INSTR.voice.chip='Voice';INSTR.reading.chip='Reading';
@@ -1607,7 +1963,10 @@ function StartTab(root){
     wrap.append(next<0?say('trophy','<b>You’ve finished Start here!</b><br>Repeat any lesson, play more tunes, or explore More.'):say(d.length?'happy':'wave',d.length?'<b>Welcome back!</b><br>Ready for the next lesson?':'<b>Hi, I’m Biscuit!</b><br>'+INSTR[INST].intro+'',112));
     wrap.append(next>=0?h('button',{class:'btn primary',style:'width:100%;padding:14px;font-size:17px',onclick:()=>open(next)},(d.length?'Continue: ':'Begin: ')+LESSONS[next].t):h('div',{class:'row'},h('button',{class:'btn primary',onclick:()=>go('tunes')},'Play more tunes'),h('button',{class:'btn',onclick:()=>go('more')},'More to explore')));
     const g=h('div',{class:'bento'});
-    LESSONS.forEach((l,i)=>g.append(h('div',{class:'card tile '+TILEC[i%6]},d.includes(i)?h('span',{class:'badge done'},iimg('check','chk')):h('span',{class:'badge'},String(i+1)),ico(l.ic),h('h3',{},l.t),h('div',{class:'muted',style:'margin-bottom:10px'},l.d+' · about '+l.min+' min'),h('button',{class:'btn sm',onclick:()=>open(i)},d.includes(i)?'Redo':'Open'))));
+    const l1n=LESSONS.filter(l=>!l.lv).length,l1done=LESSONS.every((l,i)=>l.lv||d.includes(i));
+    LESSONS.forEach((l,i)=>{if(i===0&&LESSONS.some(x=>x.lv))g.append(h('h3',{class:'span2',style:'margin:2px 2px 0'},'Level 1: the basics'));
+      if(l.lv&&i===l1n)g.append(h('h3',{class:'span2',style:'margin:10px 2px 0'},'Level 2: ',h('span',{class:'muted',style:'font-weight:500'},l1done?'ready when you are':'best after Level 1')));
+      g.append(h('div',{class:'card tile '+TILEC[i%6]},d.includes(i)?h('span',{class:'badge done'},iimg('check','chk')):h('span',{class:'badge'},l.lv&&!l1done?iimg('lock','chk'):String(i+1)),ico(l.ic),h('h3',{},l.t),h('div',{class:'muted',style:'margin-bottom:10px'},l.d+' · about '+l.min+' min'),h('button',{class:'btn sm',onclick:()=>open(i)},d.includes(i)?'Redo':'Open')))});
     wrap.append(g);window.scrollTo(0,0);
   }
   function open(i){
@@ -1616,7 +1975,7 @@ function StartTab(root){
     wrap.append(h('button',{class:'btn sm',onclick:list},'← All lessons'),h('div',{class:'muted',style:'margin-top:10px'},'Lesson '+(i+1)+' of '+LESSONS.length),box);
     box.append(h('h2',{style:'margin-bottom:4px'},LESSONS[i].t),say(LESSONS[i].say[0],LESSONS[i].say[1],84),body);wrap.append(fin);
     active=LESSONS[i].run(body,()=>{mark(i);fin.innerHTML='';
-      fin.append(h('div',{class:'card butter'},h('div',{class:'say',style:'margin:0'},mascot(i<LESSONS.length-1?'bow':'party',100,{cls:'bob'}),h('div',{style:'flex:1;padding-bottom:30px'},h('h3',{},'Lesson complete!'),h('p',{},i<LESSONS.length-1?'Woof! That was brilliant.':'You did it. Every lesson is done!'),h('div',{class:'row'},i<LESSONS.length-1?h('button',{class:'btn primary',onclick:()=>open(i+1)},'Next lesson ▸'):h('button',{class:'btn primary',onclick:list},'Finish 🎉'),h('button',{class:'btn',onclick:list},'All lessons'))))));
+      fin.append(h('div',{class:'card butter'},h('div',{class:'say',style:'margin:0'},mascot(i<LESSONS.length-1?'bow':'party',100,{cls:'bob'}),h('div',{style:'flex:1;padding-bottom:30px'},h('h3',{},'Lesson complete!'),h('p',{},i<LESSONS.length-1?(LESSONS[i+1].lv&&!LESSONS[i].lv?'Level 1 complete! Level 2 is next. Woof!':'Woof! That was brilliant.'):'You did it. Every lesson is done!'),h('div',{class:'row'},i<LESSONS.length-1?h('button',{class:'btn primary',onclick:()=>open(i+1)},'Next lesson ▸'):h('button',{class:'btn primary',onclick:list},'Finish 🎉'),h('button',{class:'btn',onclick:list},'All lessons'))))));
       if(fin.scrollIntoView)fin.scrollIntoView({behavior:'smooth',block:'center'})})||{};
     window.scrollTo(0,0);
   }
