@@ -1608,7 +1608,7 @@ function StartTab(root){
     wrap.append(h('button',{class:'btn sm',onclick:list},'← All lessons'),h('div',{class:'muted',style:'margin-top:10px'},'Lesson '+(i+1)+' of '+LESSONS.length),box);
     box.append(h('h2',{style:'margin-bottom:4px'},LESSONS[i].t),say(LESSONS[i].say[0],LESSONS[i].say[1],84),body);wrap.append(fin);
     active=LESSONS[i].run(body,()=>{mark(i);fin.innerHTML='';
-      fin.append(h('div',{class:'card butter'},h('div',{class:'say',style:'margin:0'},mascot('party',100,{cls:'bob'}),h('div',{style:'flex:1;padding-bottom:30px'},h('h3',{},'Lesson complete!'),h('p',{},i<LESSONS.length-1?'Woof! That was brilliant.':'You did it. Every lesson is done!'),h('div',{class:'row'},i<LESSONS.length-1?h('button',{class:'btn primary',onclick:()=>open(i+1)},'Next lesson ▸'):h('button',{class:'btn primary',onclick:list},'Finish 🎉'),h('button',{class:'btn',onclick:list},'All lessons'))))));
+      fin.append(h('div',{class:'card butter'},h('div',{class:'say',style:'margin:0'},mascot(i<LESSONS.length-1?'bow':'party',100,{cls:'bob'}),h('div',{style:'flex:1;padding-bottom:30px'},h('h3',{},'Lesson complete!'),h('p',{},i<LESSONS.length-1?'Woof! That was brilliant.':'You did it. Every lesson is done!'),h('div',{class:'row'},i<LESSONS.length-1?h('button',{class:'btn primary',onclick:()=>open(i+1)},'Next lesson ▸'):h('button',{class:'btn primary',onclick:list},'Finish 🎉'),h('button',{class:'btn',onclick:list},'All lessons'))))));
       if(fin.scrollIntoView)fin.scrollIntoView({behavior:'smooth',block:'center'})})||{};
     window.scrollTo(0,0);
   }
