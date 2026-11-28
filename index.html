@@ -187,7 +187,7 @@ function dog(pose,o={}){
   if(think&&!o.head){s+=limb(132,148,113,130);s+=`<text x="158" y="40" font-family="Fredoka,sans-serif" font-weight="700" font-size="34" fill="${I}">?</text>`}
   return s+'</svg>';
 }
-const POSEIMG={happy:'thumbs',wave:'wave',cheer:'cheer',party:'jump',think:'think',listen:'listen',oops:'oops',play:'piano',trophy:'trophy',fist:'fist',point:'point',sleep:'sleep',munch:'munch',reading:'reading',conduct:'conduct',stopwatch:'stopwatch'};
+const POSEIMG={happy:'thumbs',wave:'wave',cheer:'cheer',party:'jump',think:'think',listen:'listen',oops:'oops',play:'piano',trophy:'trophy',fist:'fist',point:'point',sleep:'sleep',munch:'munch',reading:'reading',conduct:'conduct',stopwatch:'stopwatch',gtr:'guitar',rock:'rock',tune:'tune',sing:'sing',breathe:'breathe',hum:'hum',phones:'headphones',clap:'clap',sheet:'sheet',teach:'staffcard',foot:'foot',bow:'bow'};
 const svgPose=p=>p==='party'||p==='trophy'?'cheer':['think','listen','oops','wave','cheer','happy'].includes(p)?p:'happy';
 const mascot=(pose,size=110,o={})=>{
   const d=h('div',{class:'mas '+(o.cls||'')});d.style.width=size+'px';const f=POSEIMG[pose];
@@ -208,7 +208,7 @@ const ICO={
  ear:'<svg viewBox="0 0 48 40"><path d="M15 36c0-9 15-9 15-20a10 10 0 0 0-20 0" fill="none" stroke="#1f1b2d" stroke-width="4" stroke-linecap="round"/><path d="M36 10c5 4 5 13 0 17M41 5c8 7 8 21 0 28" fill="none" stroke="#1f1b2d" stroke-width="3" stroke-linecap="round"/></svg>',
  eye:'<svg viewBox="0 0 48 40"><path d="M3 20C12 6 36 6 45 20C36 34 12 34 3 20Z" fill="#fff" stroke="#1f1b2d" stroke-width="3.5"/><circle cx="24" cy="20" r="8" fill="#1f1b2d"/><circle cx="27" cy="17" r="2.5" fill="#fff"/></svg>'
 };
-const ICOF={headphones:'headphones',keys:'middlec',abc:'abc',hand:'hand',tune:'note',staff:'staff',beat:'beat',ear:'ear',eye:'eye',drum:'drum',brain:'brain'};
+const ICOF={headphones:'headphones',keys:'middlec',abc:'abc',hand:'hand',tune:'note',staff:'staff',beat:'beat',ear:'ear',eye:'eye',drum:'drum',brain:'brain',gtr:'guitar',mic:'mic',lungs:'lungs',fret:'fretboard',headstock:'headstock',pick:'pick',tab:'tab',chord:'chord',wave:'wave',fork:'fork',lens:'lengths',sing:'sing',metro:'metronome',clef:'clef',staffup:'staffup',piano:'piano'};
 const ico=k=>{if(k[0]==='~')return h('div',{class:'ico',style:'font-size:40px;line-height:56px'},k.slice(1));const d=h('div',{class:'ico'}),im=h('img',{src:'img/icon-'+ICOF[k]+'.png',alt:''});im.onerror=()=>{d.innerHTML=ICO[k]||''};d.append(im);return d};
 const iimg=(n,cls='ii')=>h('img',{class:cls,src:'img/icon-'+n+'.png',alt:''});
 const TILEC=['lav','mint','butter','coral','sky','pink'];
@@ -323,7 +323,7 @@ function go(id){
   if(cleanup){try{cleanup()}catch(e){}}cleanup=null;keyHandler=null;keyUp=null;todayTick=null;current=id;
   const main=$('#main');main.innerHTML='';if(MOREIDS.includes(id))main.append(h('button',{class:'btn sm',style:'margin-top:8px',onclick:()=>go('more')},'← More'));
   main.dataset.tab=id;const t=TABS.find(t=>t[0]===id);const r=t[3](main)||{};cleanup=r.cleanup||null;keyHandler=r.keys||null;keyUp=r.up||null;
-  const hp={play:'play',read:'think',sight:'reading',ear:'listen',memory:'think',rhythm:'conduct',tunes:'play',real:'listen'}[id],c0=main.querySelector('.card');if(hp&&c0){const host=mascot(hp,92);host.classList.add('host');main.append(host);const place=()=>{host.style.top=(c0.offsetTop-64)+'px'};place();setTimeout(place,150);setTimeout(place,700)}
+  const hp=(INSTR[INST].host||{})[id]||{play:'play',read:'think',sight:'reading',ear:'listen',memory:'think',rhythm:'conduct',tunes:'play',real:'listen'}[id],c0=main.querySelector('.card');if(hp&&c0){const host=mascot(hp,92);host.classList.add('host');main.append(host);const place=()=>{host.style.top=(c0.offsetTop-64)+'px'};place();setTimeout(place,150);setTimeout(place,700)}
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.id===(MOREIDS.includes(id)?'more':id)));
   window.scrollTo(0,0);
 }
@@ -340,7 +340,7 @@ function Today(root){
   const hr=new Date().getHours(),greet=hr<5?'Hello':hr<12?'Good morning':hr<18?'Good afternoon':'Good evening';
   const name=store.get('name',''),goal=store.get('goal',15),today=dkey(new Date()),tm=minutesOn(today);
   let bub;
-  let gp='wave',gm='A little practice every day beats a long session once a week.';
+  let gp=INSTR[INST].greet||'wave',gm='A little practice every day beats a long session once a week.';
   if(timerStart){gp='stopwatch';gm='Your timer is running. Go and play, I’ll keep time!'}
   else if(tm>=goal){gp='trophy';gm='You’ve hit today’s goal. Brilliant work!'}
   else if(hr>=22||hr<5){gp='sleep';gm='It’s late! A short session, then get some rest.'}
@@ -1296,12 +1296,12 @@ function G5(box,complete){
   ask();return{};
 }
 const GUITAR_LESSONS=[
-  {t:'Meet the guitar',d:'The parts of a guitar and its six strings',min:3,run:G1,ic:'~🎸',say:['wave','Woof! I’m Biscuit, your practice buddy. Let’s get to know your guitar!']},
-  {t:'String names',d:'E A D G B e, and how to remember them',min:4,run:G2,ic:'abc',say:['think','Six strings, six letters. “Eddie ate dynamite” and you’re sorted.']},
-  {t:'Fingers and first notes',d:'Number your fingers and play up the top string',min:4,run:G3,ic:'hand',say:['happy','One finger per fret. Keep your thumb behind the neck and your wrist relaxed.']},
-  {t:'Your first tune',d:'Ode to Joy on the top two strings',min:5,run:G4,ic:'tune',say:['play','Your first tune! Take it slow and let each note ring.']},
-  {t:'Reading tab',d:'How guitar music is written down',min:5,run:G5,ic:'staff',say:['reading','Tab looks like a puzzle but it’s just six lines and some numbers.']},
-  {t:'Feel the beat',d:'Strum along with a steady pulse',min:3,run:(b,c)=>L6(b,c,{a:'Almost all music has a <b>beat</b>: a steady pulse, like a clock ticking or your foot tapping. When you strum, every strum lands on the beat.',b:'You’ll hear four clicks to count you in. Then tap along on the button (or the space bar) for <b>eight beats</b>, as if strumming. Green circles mean you hit the beat.',tap:'STRUM'}),ic:'beat',say:['listen','Listen to the click. Your hand just follows along.']}
+  {t:'Meet the guitar',d:'The parts of a guitar and its six strings',min:3,run:G1,ic:'gtr',say:['gtr','Woof! I’m Biscuit, your practice buddy. Let’s get to know your guitar!']},
+  {t:'String names',d:'E A D G B e, and how to remember them',min:4,run:G2,ic:'headstock',say:['think','Six strings, six letters. “Eddie ate dynamite” and you’re sorted.']},
+  {t:'Fingers and first notes',d:'Number your fingers and play up the top string',min:4,run:G3,ic:'fret',say:['happy','One finger per fret. Keep your thumb behind the neck and your wrist relaxed.']},
+  {t:'Your first tune',d:'Ode to Joy on the top two strings',min:5,run:G4,ic:'pick',say:['rock','Your first tune! Take it slow and let each note ring.']},
+  {t:'Reading tab',d:'How guitar music is written down',min:5,run:G5,ic:'tab',say:['sheet','Tab looks like a puzzle but it’s just six lines and some numbers.']},
+  {t:'Feel the beat',d:'Strum along with a steady pulse',min:3,run:(b,c)=>L6(b,c,{a:'Almost all music has a <b>beat</b>: a steady pulse, like a clock ticking or your foot tapping. When you strum, every strum lands on the beat.',b:'You’ll hear four clicks to count you in. Then tap along on the button (or the space bar) for <b>eight beats</b>, as if strumming. Green circles mean you hit the beat.',tap:'STRUM'}),ic:'metro',say:['foot','Listen to the click. Your hand just follows along.']}
 ];
 
 /* ================= VOICE ================= */
@@ -1455,12 +1455,12 @@ function V5(box,complete){
   ask();return{};
 }
 const VOICE_LESSONS=[
-  {t:'Meet your voice',d:'Posture and breathing, the fuel for singing',min:4,run:V1,ic:'~🫁',say:['wave','Woof! I’m Biscuit. Every great singer starts with a good breath. Let’s try one.']},
-  {t:'Find your notes',d:'Hum a steady note and see it on the meter',min:3,run:V2,ic:'~🎤',say:['listen','Don’t worry how it sounds. I’m just curious which notes live in your voice!']},
-  {t:'Match a note',d:'Hear a note, then sing it back',min:5,run:V3,ic:'ear',say:['think','This is the big one. Hear it, then make it. Take your time.']},
-  {t:'Your first tune',d:'Sing “Hot Cross Buns” as mi-re-do',min:5,run:V4,ic:'tune',say:['play','Your very first tune, with just your voice. Slow and steady wins the biscuit.']},
-  {t:'Meet the staff',d:'How notes are written down, from middle C to G',min:5,run:V5,ic:'staff',say:['reading','This is how music looks on paper. It’s just a map for your voice!']},
-  {t:'Feel the beat',d:'Clap or tap along with a steady pulse',min:3,run:(b,c)=>L6(b,c,{a:'Singers need a steady <b>beat</b> too: a pulse like a clock ticking or your foot tapping. Everything you sing sits on top of it.',b:'You’ll hear four clicks to count you in. Then clap, or tap the button (or the space bar), for <b>eight beats</b>. Green circles mean you hit the beat.',tap:'TAP'}),ic:'beat',say:['listen','Listen to the click. Your hand just follows along.']}
+  {t:'Meet your voice',d:'Posture and breathing, the fuel for singing',min:4,run:V1,ic:'lungs',say:['breathe','Woof! I’m Biscuit. Every great singer starts with a good breath. Let’s try one.']},
+  {t:'Find your notes',d:'Hum a steady note and see it on the meter',min:3,run:V2,ic:'wave',say:['hum','Don’t worry how it sounds. I’m just curious which notes live in your voice!']},
+  {t:'Match a note',d:'Hear a note, then sing it back',min:5,run:V3,ic:'fork',say:['phones','This is the big one. Hear it, then make it. Take your time.']},
+  {t:'Your first tune',d:'Sing “Hot Cross Buns” as mi-re-do',min:5,run:V4,ic:'sing',say:['sing','Your very first tune, with just your voice. Slow and steady wins the biscuit.']},
+  {t:'Meet the staff',d:'How notes are written down, from middle C to G',min:5,run:V5,ic:'staffup',say:['teach','This is how music looks on paper. It’s just a map for your voice!']},
+  {t:'Feel the beat',d:'Clap or tap along with a steady pulse',min:3,run:(b,c)=>L6(b,c,{a:'Singers need a steady <b>beat</b> too: a pulse like a clock ticking or your foot tapping. Everything you sing sits on top of it.',b:'You’ll hear four clicks to count you in. Then clap, or tap the button (or the space bar), for <b>eight beats</b>. Green circles mean you hit the beat.',tap:'TAP'}),ic:'metro',say:['clap','Listen to the click. Your hand just follows along.']}
 ];
 
 /* ================= MUSIC READING COURSE ================= */
@@ -1517,12 +1517,12 @@ function R5(box,complete){
   ask();return{};
 }
 const READING_LESSONS=[
-  {t:'High and low',d:'Hear which note is higher, and how that looks on paper',min:3,run:R1,ic:'ear',say:['wave','Woof! I’m Biscuit. Reading music is easier than it looks, and it starts with your ears.']},
+  {t:'High and low',d:'Hear which note is higher, and how that looks on paper',min:3,run:R1,ic:'ear',say:['phones','Woof! I’m Biscuit. Reading music is easier than it looks, and it starts with your ears.']},
   {t:'The musical alphabet',d:'The seven note names, A to G',min:4,run:L2,ic:'abc',say:['think','Seven letters is all it takes. A little keyboard here helps you hear them.']},
-  {t:'Lines and spaces',d:'The five lines of the staff and the gaps between them',min:4,run:R3,ic:'staff',say:['reading','The staff is just a ladder. Notes sit on the rungs or in between.']},
-  {t:'Name five notes',d:'Read C D E F G on the staff and find them',min:5,run:L5,ic:'eye',say:['happy','Now you’ll be reading real notes. Count up from middle C if you get stuck.']},
-  {t:'How long is a note?',d:'Whole, half and quarter notes',min:4,run:R5,ic:'tune',say:['play','Some notes are short, some are long. The shape tells you which.']},
-  {t:'Feel the beat',d:'Tap along with a steady pulse, counting four',min:3,run:(b,c)=>L6(b,c,{a:'Almost all music has a <b>beat</b>: a steady pulse, like a clock ticking. We usually count it in groups of four, one bar at a time: <b>1 2 3 4, 1 2 3 4</b>. The note lengths you just learned fit into those beats.',b:'You’ll hear four clicks to count you in. Then tap along on the button (or the space bar) for <b>eight beats</b>. Green circles mean you hit the beat.'}),ic:'beat',say:['listen','Listen to the click. Your hand just follows along.']}
+  {t:'Lines and spaces',d:'The five lines of the staff and the gaps between them',min:4,run:R3,ic:'staff',say:['teach','The staff is just a ladder. Notes sit on the rungs or in between.']},
+  {t:'Name five notes',d:'Read C D E F G on the staff and find them',min:5,run:L5,ic:'clef',say:['sheet','Now you’ll be reading real notes. Count up from middle C if you get stuck.']},
+  {t:'How long is a note?',d:'Whole, half and quarter notes',min:4,run:R5,ic:'lens',say:['teach','Some notes are short, some are long. The shape tells you which.']},
+  {t:'Feel the beat',d:'Tap along with a steady pulse, counting four',min:3,run:(b,c)=>L6(b,c,{a:'Almost all music has a <b>beat</b>: a steady pulse, like a clock ticking. We usually count it in groups of four, one bar at a time: <b>1 2 3 4, 1 2 3 4</b>. The note lengths you just learned fit into those beats.',b:'You’ll hear four clicks to count you in. Then tap along on the button (or the space bar) for <b>eight beats</b>. Green circles mean you hit the beat.'}),ic:'beat',say:['foot','Listen to the click. Your hand just follows along.']}
 ];
 
 /* ================= INSTRUMENTS: registry, chooser, switcher ================= */
@@ -1535,24 +1535,26 @@ const INSTR={
     more:[['read','staff','sky','Note reading','Name notes on the staff with quick quizzes.',4],['sight','eye','lav','Sight reading','Play a short line of music straight from the page.',4],['ear','ear','coral','Ear training','Hear a note or interval and name it.',1],['rhythm','drum','mint','Rhythm','Listen to a pattern, then tap it back.',5],['real','headphones','lav','Real piano','Play on your own keyboard and Biscuit listens, then shows you what he heard and how to fix it.',3]]},
   guitar:{name:'Guitar',em:'🎸',color:'butter',blurb:'Acoustic or electric. Strings, tuning, chords and tab.',noun:'guitar',timbre:'guitar',lessons:GUITAR_LESSONS,
     intro:'Six short lessons will take you from “never held a guitar” to reading tab and playing your first tune.',
-    nav:['start','today','play','tunes','memory','more'],icons:{play:'~🎸'},
+    nav:['start','today','play','tunes','memory','more'],icons:{play:'guitar'},
     tabs:{play:['Play','🎸',GuitarPlay],read:['Read','🎼',r=>{const x=ReadTab(r);r.append(TabQuiz());return x}],sight:['Sight','👀',r=>SightTab(r,{input:'guitar'})],real:['Real','🎸',r=>RealTab(r,{input:'guitar'})],ear:['Ear','👂',EarTab],memory:['Memory','🧠',MemoryTab],rhythm:['Rhythm','🥁',RhythmTab],tunes:['Tunes','🎵',r=>TunesTab(r,{input:'guitar'})]},
     more:[['read','staff','sky','Note and tab reading','Name notes on the staff, and read tab numbers.',2],['sight','eye','lav','Sight reading','Read a line of music, then find it on the fretboard.',4],['ear','ear','coral','Ear training','Hear a note or interval and name it.',1],['rhythm','drum','mint','Rhythm','Listen to a pattern, then tap it back like a strum.',5],['real','headphones','lav','Real guitar','Play your own guitar and Biscuit listens, then shows you what he heard and how to fix it.',3]]},
   voice:{name:'Voice',em:'🎤',color:'pink',blurb:'Breathing, finding your notes, singing in tune.',noun:'voice',timbre:'voice',lessons:VOICE_LESSONS,
     intro:'Six short lessons will take you from “I’ve never really sung” to matching notes and singing your first tune.',
-    nav:['start','today','play','tunes','memory','more'],icons:{play:'~🎤',tunes:'notes'},
+    nav:['start','today','play','tunes','memory','more'],icons:{play:'mic',tunes:'notes'},
     tabs:{play:['Sing','🎤',VoicePlay],read:['Read','🎼',ReadTab],sight:['Sight','👀',r=>SightTab(r,{input:'voice'})],ear:['Ear','👂',EarTab],memory:['Memory','🧠',MemoryTab],rhythm:['Rhythm','🥁',RhythmTab],tunes:['Songs','🎵',VoiceTunes]},
     more:[['read','staff','sky','Note reading','Name notes on the staff with quick quizzes.',4],['sight','eye','lav','Sight singing','Read a short line of music and sing it back.',4],['ear','ear','coral','Ear training','Hear a note or interval and name it. Great for singers.',1],['rhythm','drum','mint','Rhythm','Listen to a pattern, then clap it back.',5]]},
   reading:{name:'Music reading',em:'🎼',color:'sky',blurb:'Learn to read notes and rhythm, for any instrument.',noun:'keyboard',timbre:'piano',lessons:READING_LESSONS,
     intro:'Six short lessons will take you from “those dots look like a foreign language” to reading notes and rhythm.',
     nav:['start','today','read','sight','rhythm','more'],
     tabs:{play:['Keys','🎹',PlayTab],read:['Read','🎼',ReadTab],sight:['Sight','👀',SightTab],ear:['Ear','👂',EarTab],memory:['Memory','🧠',MemoryTab],rhythm:['Rhythm','🥁',RhythmTab],tunes:['Tunes','🎵',TunesTab]},
-    more:[['ear','ear','coral','Ear training','Hear a note or interval and name it.',1],['memory','brain','pink','Melody memory','Watch, listen and play the pattern back.',1],['play','keys','mint','Keys','A keyboard to explore. Tap a note to hear it.',1],['tunes','tune','butter','Tunes','Play simple tunes note by note.',3]]}
+    more:[['ear','ear','coral','Ear training','Hear a note or interval and name it.',1],['memory','brain','pink','Melody memory','Watch, listen and play the pattern back.',1],['play','piano','mint','Keys','A keyboard to explore. Tap a note to hear it.',1],['tunes','tune','butter','Tunes','Play simple tunes note by note.',3]]}
 };
-INSTR.keys.menu=null;INSTR.keys.chip='Keys';INSTR.guitar.chip='Guitar';INSTR.voice.chip='Voice';INSTR.reading.chip='Reading';
-INSTR.guitar.menu=[['Warm up your eyes','Read 10 notes or tab','read','sky','staff'],['Tune up','Check your strings','play','mint','~🎸'],['Learn a tune','Work on a tune','tunes','pink','tune'],['Read some music','One line of sight reading','sight','lav','eye'],['Train your ears','One round of Name the Note','ear','coral','ear'],['Find the beat','A pattern of rhythm','rhythm','butter','drum']];
-INSTR.voice.menu=[['Warm up','Pitch meter and scale','play','mint','~🎤'],['Sing a song','Sing along with the notes','tunes','pink','tune'],['Sight-sing','Read a line and sing it','sight','lav','eye'],['Train your ears','One round of Name the Note','ear','coral','ear'],['Warm up your eyes','Read 10 notes','read','sky','staff'],['Find the beat','A pattern of rhythm','rhythm','butter','drum']];
-INSTR.reading.menu=[['Warm up your eyes','Read 10 notes','read','sky','staff'],['Read some music','One line of sight reading','sight','lav','eye'],['Find the beat','A pattern of rhythm','rhythm','mint','drum'],['Train your ears','One round of Name the Note','ear','coral','ear'],['Play with notes','Try the keyboard','play','butter','keys'],['Melody memory','Remember the pattern','memory','pink','brain']];
+INSTR.keys.menu=null;INSTR.keys.img='piano';INSTR.guitar.img='guitar';INSTR.voice.img='mic';INSTR.reading.img='clef';INSTR.guitar.greet='gtr';INSTR.voice.greet='sing';INSTR.reading.greet='sheet';
+INSTR.guitar.host={play:'tune',tunes:'rock',real:'gtr',sight:'sheet',read:'sheet',rhythm:'foot'};INSTR.voice.host={play:'sing',tunes:'sing',sight:'sheet',read:'teach',ear:'phones',rhythm:'clap'};INSTR.reading.host={read:'teach',sight:'sheet',rhythm:'foot',ear:'phones'};
+INSTR.keys.chip='Keys';INSTR.guitar.chip='Guitar';INSTR.voice.chip='Voice';INSTR.reading.chip='Reading';
+INSTR.guitar.menu=[['Warm up your eyes','Read 10 notes or tab','read','sky','staff'],['Tune up','Check your strings','play','mint','fork'],['Learn a tune','Work on a tune','tunes','pink','tune'],['Read some music','One line of sight reading','sight','lav','eye'],['Train your ears','One round of Name the Note','ear','coral','ear'],['Find the beat','A pattern of rhythm','rhythm','butter','drum']];
+INSTR.voice.menu=[['Warm up','Pitch meter and scale','play','mint','mic'],['Sing a song','Sing along with the notes','tunes','pink','tune'],['Sight-sing','Read a line and sing it','sight','lav','eye'],['Train your ears','One round of Name the Note','ear','coral','ear'],['Warm up your eyes','Read 10 notes','read','sky','staff'],['Find the beat','A pattern of rhythm','rhythm','butter','drum']];
+INSTR.reading.menu=[['Warm up your eyes','Read 10 notes','read','sky','staff'],['Read some music','One line of sight reading','sight','lav','eye'],['Find the beat','A pattern of rhythm','rhythm','mint','drum'],['Train your ears','One round of Name the Note','ear','coral','ear'],['Play with notes','Try the keyboard','play','butter','piano'],['Melody memory','Remember the pattern','memory','pink','brain']];
 
 const NAVICON={start:'sprout',today:'calendar',tunes:'notes',memory:'brain',more:'more',read:'staff',sight:'eye',rhythm:'drum',ear:'ear',real:'headphones',play:'keyboard'};
 function buildNav(){
@@ -1578,7 +1580,7 @@ function chooser(first){
   inner.append(say('wave',first?'<b>Woof! I’m Biscuit.</b><br>What would you like to learn? You can switch any time from the top of the screen.':'<b>Switch instrument</b><br>Each one keeps its own lessons and scores. Your practice streak is shared.',104));
   const g=h('div',{class:'bento'});
   Object.entries(INSTR).forEach(([id,I])=>{const n=pathOf(id).length,here=id===INST&&!first;
-    g.append(h('div',{class:'card tile '+I.color},h('div',{style:'font-size:46px;line-height:1.1'},I.em),h('h3',{},I.name),h('div',{class:'muted',style:'min-height:36px'},I.blurb),
+    g.append(h('div',{class:'card tile '+I.color},(()=>{const d=h('div',{style:'height:60px;display:flex;align-items:center;font-size:46px;line-height:1.1'}),im=h('img',{src:'img/icon-'+I.img+'.png',alt:'',style:'height:58px;width:auto;max-width:96px;object-fit:contain'});im.onerror=()=>{d.textContent=I.em};d.append(im);return d})(),h('h3',{},I.name),h('div',{class:'muted',style:'min-height:36px'},I.blurb),
       h('div',{class:'muted',style:'font-weight:700;margin:6px 0 10px'},n?n+' of '+I.lessons.length+' lessons done':'Not started'),
       h('button',{class:'btn sm primary',onclick:()=>pick(id)},here?'Stay here':first||n===0?'Start':'Switch')))});
   inner.append(g);
